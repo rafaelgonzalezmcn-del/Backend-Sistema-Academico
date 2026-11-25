@@ -95,7 +95,7 @@ describe('Crear tarea', function () {
     });
 
     test('el parcial debe pertenecer al módulo', function () {
-        $otroModulo = \App\Models\Modulo::create(['nombre' => 'Módulo 2', 'materia_id' => $this->e->materia->id]);
+        $otroModulo = \App\Models\Modulo::create(['nombre' => 'Módulo 2', 'curso_id' => $this->e->curso->id]);
         app(\App\Services\ParcialService::class)->asegurarParciales($otroModulo->id);
         $parcialAjeno = \App\Models\Parcial::where('modulo_id', $otroModulo->id)->first();
 

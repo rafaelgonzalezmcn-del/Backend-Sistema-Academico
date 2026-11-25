@@ -266,6 +266,12 @@ Route::middleware(['auth:sanctum', 'role:admin', 'throttle:30,1'])->group(functi
 // Horarios (CRUD completo solo admin)
 Route::middleware(['auth:sanctum', 'role:admin', 'throttle:30,1'])->group(function () {
     Route::apiResource('class-schedules', ClassScheduleController::class);
+
+    // Reemplazar al profesor de un curso (materia + sección) y de todos sus horarios
+    Route::put('/cursos/{curso}/profesor', [\App\Http\Controllers\CursoController::class, 'cambiarProfesor']);
+
+    // Reabrir un curso cerrado (anula sus notas oficiales; queda registrado con su motivo)
+    Route::post('/cursos/{curso}/reabrir', [\App\Http\Controllers\CursoController::class, 'reabrir']);
 });
 
 // Activity Log
@@ -308,8 +314,15 @@ Route::middleware(['auth:sanctum', 'active', 'throttle:60,1'])->group(function (
     Route::post('/modulos/{moduloId}/parciales/crear', [ParcialController::class, 'forzarCreacion']);
 });
 
+// Cursos (materia + sección): datos y módulos. El controlador verifica el acceso.
+Route::middleware(['auth:sanctum', 'active', 'throttle:60,1'])->group(function () {
+    Route::get('/cursos/{curso}', [\App\Http\Controllers\CursoController::class, 'show']);
+    Route::get('/cursos/{curso}/modulos', [ModuloController::class, 'indexCurso']);
+});
+
 // Rutas de modificación (profesor y admin)
 Route::middleware(['auth:sanctum', 'active', 'role:profesor,admin', 'throttle:60,1'])->group(function () {
+    Route::post('/cursos/{curso}/modulos', [ModuloController::class, 'storeCurso']);
     // CRUD de módulos
     Route::post('/modulos', [ModuloController::class, 'store']);
     Route::put('/modulos/{modulo}', [ModuloController::class, 'update']);

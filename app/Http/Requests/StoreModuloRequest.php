@@ -53,7 +53,10 @@ class StoreModuloRequest extends FormRequest
         return [
             'nombre' => 'required|string|max:255',
             'descripcion' => 'nullable|string|max:1000',
-            'materia_id' => 'required|exists:subjects,id'
+            // En POST /cursos/{curso}/modulos el curso viene en la ruta y la materia no hace falta
+            'materia_id' => [$this->route('curso') ? 'nullable' : 'required', 'exists:subjects,id'],
+            // Sección del curso; necesaria cuando el profesor dicta la materia en varias
+            'section_id' => 'nullable|integer|exists:sections,id',
         ];
     }
 

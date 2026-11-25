@@ -90,6 +90,14 @@ class Subject extends Model
     }
 
     /**
+     * Cursos en los que se dicta esta materia (uno por sección)
+     */
+    public function cursos()
+    {
+        return $this->hasMany(Curso::class);
+    }
+
+    /**
      * Estudiantes inscritos (vía enrollments)
      */
     public function enrolledStudents()

@@ -44,7 +44,8 @@ beforeEach(function () {
         'end_time' => '09:00',
     ]);
 
-    $modulo = Modulo::create(['nombre' => 'Módulo 1', 'materia_id' => $subject->id]);
+    $curso = \App\Models\Curso::where('subject_id', $subject->id)->where('section_id', $section->id)->first();
+    $modulo = Modulo::create(['nombre' => 'Módulo 1', 'curso_id' => $curso->id]);
     app(ParcialService::class)->asegurarParciales($modulo->id);
     $parcial = Parcial::first();
     $parametro = $parcial->parametros()->first();

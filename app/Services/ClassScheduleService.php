@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\ClassSchedule;
+use App\Models\Curso;
 use App\Models\User;
 use App\Models\Section;
 use App\Models\SchoolYear;
@@ -59,6 +60,9 @@ class ClassScheduleService
 
         // Verificar conflicto de sección
         $this->checkSectionConflict($validationData);
+
+        // Un curso (materia + sección) tiene un solo profesor
+        $this->verificarProfesorDelCurso((int) $data['subject_id'], (int) $data['section_id'], (int) $data['teacher_id']);
 
         // NO incluir school_year_id en los datos a guardar (columna eliminada)
         unset($data['school_year_id']);
@@ -117,6 +121,14 @@ class ClassScheduleService
             'end_time' => $data['end_time'] ?? $schedule->end_time,
         ];
 
+        // Un curso (materia + sección) tiene un solo profesor
+        $this->verificarProfesorDelCurso(
+            (int) $conflictData['subject_id'],
+            (int) $conflictData['section_id'],
+            (int) $conflictData['teacher_id'],
+            $schedule->id
+        );
+
         // Verificar conflictos
         $this->checkTeacherConflict($conflictData, $schedule->id);
         $this->checkSectionConflict($conflictData, $schedule->id);
@@ -132,6 +144,81 @@ class ClassScheduleService
         $this->logActivity($this->logEvent('class_schedule', 'updated'), $schedule, $changes);
 
         return $schedule->load(['teacher', 'subject', 'section']);
+    }
+
+    /**
+     * Regla "un profesor por curso".
+     *
+     * Si la materia ya se dicta en esa sección con otro profesor, no se
+     * puede agregar un horario con un profesor distinto. La excepción es
+     * cuando el curso no tiene más horarios que el que se está editando:
+     * en ese caso simplemente cambia de profesor.
+     * Para reemplazar al profesor de un curso con varios horarios se usa
+     * cambiarProfesorDelCurso().
+     */
+    private function verificarProfesorDelCurso(int $subjectId, int $sectionId, int $teacherId, ?int $exceptoHorarioId = null): void
+    {
+        $curso = Curso::with('teacher:id,first_name,last_name')
+            ->where('subject_id', $subjectId)
+            ->where('section_id', $sectionId)
+            ->first();
+
+        if (!$curso || !$curso->teacher_id || (int) $curso->teacher_id === $teacherId) {
+            return;
+        }
+
+        $otrosHorarios = ClassSchedule::where('curso_id', $curso->id)
+            ->when($exceptoHorarioId, fn ($q) => $q->where('id', '!=', $exceptoHorarioId))
+            ->exists();
+
+        if ($otrosHorarios) {
+            $nombre = trim(($curso->teacher?->first_name ?? '') . ' ' . ($curso->teacher?->last_name ?? ''));
+
+            throw new \Exception(
+                "Esta materia ya la dicta {$nombre} en esta sección. Un curso solo puede tener un profesor: "
+                . 'para reemplazarlo, cambia el profesor del curso.'
+            );
+        }
+
+        // No quedan otros horarios: el curso pasa al nuevo profesor
+        $curso->update(['teacher_id' => $teacherId]);
+    }
+
+    /**
+     * Reemplaza al profesor de un curso: actualiza el titular y todos sus
+     * horarios en una sola operación. Falla si el nuevo profesor ya tiene
+     * clase en alguno de esos horarios.
+     */
+    public function cambiarProfesorDelCurso(Curso $curso, int $teacherId): Curso
+    {
+        $teacher = User::with('role')->find($teacherId);
+        if (!$teacher || !$teacher->isTeacher()) {
+            throw new \Exception('El usuario seleccionado no es un profesor válido');
+        }
+
+        $curso->loadMissing('section');
+        $horarios = ClassSchedule::where('curso_id', $curso->id)->get();
+
+        foreach ($horarios as $horario) {
+            $this->checkTeacherConflict([
+                'teacher_id' => $teacherId,
+                'subject_id' => $horario->subject_id,
+                'section_id' => $horario->section_id,
+                'school_year_id' => $curso->section?->school_year_id,
+                'day' => $horario->day,
+                'start_time' => $horario->start_time,
+                'end_time' => $horario->end_time,
+            ], $horario->id);
+        }
+
+        DB::transaction(function () use ($curso, $teacherId) {
+            ClassSchedule::where('curso_id', $curso->id)->update(['teacher_id' => $teacherId]);
+            $curso->update(['teacher_id' => $teacherId]);
+        });
+
+        $this->logActivity($this->logEvent('curso', 'teacher_changed'), $curso, null, true);
+
+        return $curso->fresh(['teacher:id,first_name,last_name', 'subject:id,name', 'section:id,name']);
     }
 
     /**

@@ -176,15 +176,11 @@ class SubjectController extends Controller
      */
     public function closeCourse(Subject $subject, Section $section, Request $request)
     {
-        // Validar que el profesor dicta esta materia en esta sección
+        // Solo el admin o el profesor titular de ESTE curso
         $user = $request->user();
-        
-        $isProfessorOfCourse = \App\Models\ClassSchedule::where('subject_id', $subject->id)
-            ->where('section_id', $section->id)
-            ->where('teacher_id', $user->id)
-            ->exists();
+        $curso = $this->courseClosureService->cursoDe($subject->id, $section->id);
 
-        if (!$isProfessorOfCourse && !$user->isAdmin()) {
+        if (!\App\Support\AccesoCurso::puedeGestionar($user, $curso)) {
             return response()->json([
                 'message' => 'No tienes autorización para cerrar esta materia'
             ], 403);
@@ -250,13 +246,10 @@ class SubjectController extends Controller
             ], 422);
         }
 
-        // Validar que el profesor dicta esta materia
-        $isProfessorOfCourse = \App\Models\ClassSchedule::where('subject_id', $subject->id)
-            ->where('section_id', $section->id)
-            ->where('teacher_id', $user->id)
-            ->exists();
+        // Solo el admin o el profesor titular de ESTE curso
+        $curso = $this->courseClosureService->cursoDe($subject->id, $section->id);
 
-        if (!$isProfessorOfCourse && !$user->isAdmin()) {
+        if (!\App\Support\AccesoCurso::puedeGestionar($user, $curso)) {
             return response()->json([
                 'message' => 'No tienes autorización para cerrar este curso'
             ], 403);
@@ -318,7 +311,13 @@ class SubjectController extends Controller
             $schoolYear->id
         );
 
-        return $this->success(['is_closed' => $alreadyClosed]);
+        $curso = $this->courseClosureService->cursoDe($subject->id, $section->id);
+
+        return $this->success([
+            'is_closed' => $alreadyClosed,
+            'curso_id' => $curso?->id,
+            'closed_at' => $curso?->closed_at?->toIso8601String(),
+        ]);
     }
 
     /**
@@ -373,6 +372,8 @@ class SubjectController extends Controller
                 $professor = $this->courseClosureService->getCourseProfessor($subject, $section);
 
                 $pendingCourses[] = [
+                    // Necesario para reabrir el curso desde la pantalla del admin
+                    'curso_id' => $this->courseClosureService->cursoDe($subject->id, $section->id)?->id,
                     'subject_id' => $subject->id,
                     'subject_name' => $subject->name,
                     'section_id' => $section->id,

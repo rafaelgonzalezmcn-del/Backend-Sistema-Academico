@@ -44,6 +44,7 @@ class SubjectService
             $key = $schedule->subject->id . '-' . $schedule->section->id;
             
             $courses[] = [
+                'curso_id' => $schedule->curso_id,
                 'subject_id' => $schedule->subject->id,
                 'subject_name' => $schedule->subject->name,
                 'section_id' => $schedule->section->id,
@@ -120,6 +121,7 @@ class SubjectService
             
             if (!isset($subjectsMap[$subjectId])) {
                 $subjectsMap[$subjectId] = [
+                    'curso_id' => $schedule->curso_id,
                     'id' => $schedule->subject->id,
                     'name' => $schedule->subject->name,
                     'teacher' => [
@@ -162,21 +164,23 @@ class SubjectService
         if ($roleName === 'profesor') {
             // El profesor solo ve sus estudiantes de la sección específica
             // Recibir sectionId como parámetro opcional para filtrar
+            // Secciones donde ESTE profesor es titular de la materia
+            $seccionesDelProfesor = \App\Models\Curso::where('teacher_id', $user->id)
+                ->where('subject_id', $subject->id)
+                ->pluck('section_id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+
+            // Si pide una sección concreta, debe ser una de las suyas
             $sectionId = request()->query('section_id');
-            
-            // Determinar qué secciones usar
             if ($sectionId) {
-                // Solo la sección específica seleccionada
-                $mySectionIds = [(int)$sectionId];
+                $mySectionIds = in_array((int) $sectionId, $seccionesDelProfesor, true)
+                    ? [(int) $sectionId]
+                    : [];
             } else {
-                // Todas las secciones del profesor para esta materia (fallback)
-                $mySectionIds = ClassSchedule::where('teacher_id', $user->id)
-                    ->where('subject_id', $subject->id)
-                    ->pluck('section_id')
-                    ->unique()
-                    ->toArray();
+                $mySectionIds = $seccionesDelProfesor;
             }
-            
+
             $query = User::whereIn('section_id', $mySectionIds)
                 ->whereHas('role', fn($q) => $q->where('name', 'estudiante'))
                 ->where('activo', true);

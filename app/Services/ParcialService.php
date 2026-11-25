@@ -249,13 +249,16 @@ class ParcialService
 
     private function getEstudiantes(int $moduloId): array
     {
-        $modulo = Modulo::find($moduloId);
-        if (!$modulo) return [];
+        // Estudiantes de la sección del curso al que pertenece el módulo
+        $curso = \App\Support\AccesoCurso::cursoDeModulo(Modulo::find($moduloId));
 
-        $secciones = ClassSchedule::where('subject_id', $modulo->materia_id)->pluck('section_id')->unique()->toArray();
-        if (empty($secciones)) return [];
+        if (!$curso) {
+            return [];
+        }
 
-        return User::whereIn('section_id', $secciones)->whereHas('role', fn($q) => $q->where('name', 'estudiante'))->where('activo', true)->get(['id', 'first_name', 'last_name', 'email'])->all();
+        return \App\Support\AccesoCurso::estudiantes($curso)
+            ->get(['id', 'first_name', 'last_name', 'email'])
+            ->all();
     }
 
     private function buildParcialData(Parcial $parcial, array $notaParcial, int $estudianteId): array

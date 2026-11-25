@@ -24,6 +24,7 @@ class ClassScheduleResource extends JsonResource
 
         return [
             'id' => $this->id,
+            'curso_id' => $this->curso_id,
             'teacher_id' => $this->teacher_id,
             'subject_id' => $this->subject_id,
             'section_id' => $this->section_id,

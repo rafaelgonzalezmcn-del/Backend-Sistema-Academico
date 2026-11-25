@@ -15,15 +15,40 @@ class Modulo extends Model
     protected $fillable = [
         'nombre',
         'descripcion',
-        'materia_id'
+        'curso_id',
     ];
 
     /**
-     * Relación con materia
+     * Curso (materia + sección) al que pertenece el módulo
+     */
+    public function curso()
+    {
+        return $this->belongsTo(Curso::class, 'curso_id');
+    }
+
+    /**
+     * Materia del módulo: se obtiene a través de su curso
+     * (desde la etapa 4 el módulo ya no guarda la materia directamente).
      */
     public function materia()
     {
-        return $this->belongsTo(Subject::class);
+        return $this->hasOneThrough(
+            Subject::class,
+            Curso::class,
+            'id',          // cursos.id
+            'id',          // subjects.id
+            'curso_id',    // modulos.curso_id
+            'subject_id'   // cursos.subject_id
+        );
+    }
+
+    /**
+     * Id de la materia del módulo (se mantiene por compatibilidad con
+     * las pantallas que lo leen; viene del curso).
+     */
+    public function getMateriaIdAttribute(): ?int
+    {
+        return $this->curso?->subject_id;
     }
 
     /**

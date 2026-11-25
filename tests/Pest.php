@@ -85,7 +85,9 @@ function escenarioAcademico(): object
         'end_time' => '09:00',
     ]);
 
-    $e->modulo = \App\Models\Modulo::create(['nombre' => 'Módulo 1', 'materia_id' => $materia->id]);
+    // El horario crea el curso (materia + sección A); el módulo pertenece a ese curso
+    $e->curso = \App\Models\Curso::where('subject_id', $materia->id)->where('section_id', $seccionA->id)->first();
+    $e->modulo = \App\Models\Modulo::create(['nombre' => 'Módulo 1', 'curso_id' => $e->curso->id]);
     app(\App\Services\ParcialService::class)->asegurarParciales($e->modulo->id);
     $e->parcial = \App\Models\Parcial::where('modulo_id', $e->modulo->id)->where('numero', 1)->first();
     $e->parametro = $e->parcial->parametros()->where('tipo', 'tareas')->first();

@@ -29,7 +29,7 @@ class ParcialController extends Controller
     public function store(StoreParcialRequest $request)
     {
         $this->authorize('create', Parcial::class);
-        $this->authorize('gestionarModulo', [Parcial::class, Modulo::findOrFail($request->validated()['modulo_id'])]);
+        $this->authorize('modificarModulo', [Parcial::class, Modulo::findOrFail($request->validated()['modulo_id'])]);
         $parcial = $this->parcialService->create($request->validated());
 
         return response()->json([
@@ -63,7 +63,7 @@ class ParcialController extends Controller
     {
         $this->authorize('create', Parametro::class);
         $parcial = Parcial::with('modulo')->findOrFail($request->validated()['parcial_id']);
-        $this->authorize('gestionarModulo', [Parcial::class, $parcial->modulo]);
+        $this->authorize('modificarModulo', [Parcial::class, $parcial->modulo]);
         $parametro = $this->parcialService->createParametro($request->validated());
 
         return response()->json([
@@ -97,7 +97,7 @@ class ParcialController extends Controller
     {
         $modulo = Modulo::findOrFail($moduloId);
         // Solo admin o el profesor de la materia (antes cualquier usuario autenticado)
-        $this->authorize('gestionarModulo', [Parcial::class, $modulo]);
+        $this->authorize('modificarModulo', [Parcial::class, $modulo]);
         $creados = $this->parcialService->asegurarParciales($moduloId);
 
         return $this->success(

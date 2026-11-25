@@ -3,7 +3,9 @@
 namespace App\Services;
 
 use App\Support\ArchivoPrivado;
+use App\Models\Curso;
 use App\Models\Modulo;
+use App\Support\AccesoCurso;
 use App\Models\Subject;
 use App\Models\User;
 use App\Traits\LogsActivity;
@@ -12,33 +14,42 @@ class ModuloService
 {
     use LogsActivity;
     /**
-     * Obtener módulos de una materia con autorización ya verificada
+     * Módulos de un curso (materia + sección) con sus materiales
      */
-    public function getByMateria(int $materiaId): array
+    public function getByCurso(Curso $curso): array
     {
-        $materia = Subject::findOrFail($materiaId);
-        
         $modulos = Modulo::with(['materiales' => function ($query) {
             $query->orderBy('created_at', 'desc');
-        }])->where('materia_id', $materiaId)
+        }])->where('curso_id', $curso->id)
           ->orderBy('created_at', 'asc')
           ->get();
 
         return [
             'data' => $modulos,
-            'materia' => $materia
+            'materia' => $curso->subject,
         ];
     }
 
     /**
-     * Crear un nuevo módulo
+     * ¿Ya existe en el curso un módulo con ese nombre?
      */
-    public function create(array $data): Modulo
+    public function nombreRepetido(Curso $curso, string $nombre, ?int $exceptoModuloId = null): bool
+    {
+        return Modulo::where('curso_id', $curso->id)
+            ->where('nombre', $nombre)
+            ->when($exceptoModuloId, fn ($q) => $q->where('id', '!=', $exceptoModuloId))
+            ->exists();
+    }
+
+    /**
+     * Crear módulo dentro de un curso
+     */
+    public function create(array $data, Curso $curso): Modulo
     {
         $modulo = Modulo::create([
             'nombre' => $data['nombre'],
             'descripcion' => $data['descripcion'] ?? null,
-            'materia_id' => $data['materia_id']
+            'curso_id' => $curso->id,
         ]);
 
         $this->logActivity($this->logEvent('modulo', 'created'), $modulo, null, true);
@@ -91,31 +102,18 @@ class ModuloService
     }
 
     /**
-     * Verificar que el usuario puede acceder a la materia (para autorización adicional)
+     * ¿El usuario tiene algún curso de esta materia al que pueda entrar?
      */
     public function canAccessMateria(User $user, int $materiaId): bool
     {
-        // Admin tiene acceso total
-        if ($user->role && $user->role->name === 'admin') {
+        if (AccesoCurso::esAdmin($user)) {
             return true;
         }
 
-        // Profesor debe enseñar la materia
-        if ($user->role && $user->role->name === 'profesor') {
-            return \App\Models\ClassSchedule::where('teacher_id', $user->id)
-                ->whereHas('subject', function ($query) use ($materiaId) {
-                    $query->where('id', $materiaId);
-                })->exists();
+        if (AccesoCurso::esProfesor($user)) {
+            return Curso::where('subject_id', $materiaId)->where('teacher_id', $user->id)->exists();
         }
 
-        // Estudiante debe estar inscrito en la materia
-        if ($user->role && $user->role->name === 'estudiante' && $user->section_id) {
-            return \App\Models\ClassSchedule::where('section_id', $user->section_id)
-                ->whereHas('subject', function ($query) use ($materiaId) {
-                    $query->where('id', $materiaId);
-                })->exists();
-        }
-
-        return false;
+        return AccesoCurso::resolver($user, $materiaId) !== null;
     }
 }

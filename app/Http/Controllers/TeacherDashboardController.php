@@ -66,7 +66,7 @@ class TeacherDashboardController extends Controller
      */
     private function getAdminDashboard()
     {
-        $cacheKey = 'teacher:dashboard:admin:v2';
+        $cacheKey = 'teacher:dashboard:admin:v3';
         
         // En caché se guardan solo los datos (array); la respuesta se arma después
         return $this->success(Cache::remember($cacheKey, self::DASHBOARD_TTL, function () {
@@ -101,7 +101,7 @@ class TeacherDashboardController extends Controller
      */
     private function getTeacherDashboard(User $teacher)
     {
-        $cacheKey = "teacher:dashboard:{$teacher->id}:v2";
+        $cacheKey = "teacher:dashboard:{$teacher->id}:v3";
         
         // En caché se guardan solo los datos (array); la respuesta se arma después
         return $this->success(Cache::remember($cacheKey, self::DASHBOARD_TTL, function () use ($teacher) {
@@ -134,11 +134,13 @@ class TeacherDashboardController extends Controller
                 
                 if (!$schoolYearId) continue;
                 
-                $hasClosedRecord = StudentCourse::where('subject_id', $schedule->subject_id)
-                    ->where('section_id', $section->id)
-                    ->where('school_year_id', $schoolYearId)
-                    ->whereIn('status', ['aprobado', 'reprobado', 'concluido', 'retirado'])
-                    ->exists();
+                $hasClosedRecord = $schedule->curso
+                    ? $schedule->curso->estaCerrado()
+                    : StudentCourse::where('subject_id', $schedule->subject_id)
+                        ->where('section_id', $section->id)
+                        ->where('school_year_id', $schoolYearId)
+                        ->whereIn('status', ['aprobado', 'reprobado', 'concluido', 'retirado'])
+                        ->exists();
                 
                 if ($hasClosedRecord) {
                     $closedCourses++;
@@ -163,7 +165,7 @@ class TeacherDashboardController extends Controller
      */
     private function getAdminCourseStats()
     {
-        $cacheKey = 'teacher:courses:stats:admin:v2';
+        $cacheKey = 'teacher:courses:stats:admin:v3';
         
         // En caché se guardan solo los datos (array); la respuesta se arma después
         return $this->success(Cache::remember($cacheKey, self::COURSE_STATS_TTL, function () {
@@ -205,7 +207,7 @@ class TeacherDashboardController extends Controller
      */
     private function getTeacherCourseStats(User $teacher)
     {
-        $cacheKey = "teacher:courses:stats:{$teacher->id}:v2";
+        $cacheKey = "teacher:courses:stats:{$teacher->id}:v3";
         
         // En caché se guardan solo los datos (array); la respuesta se arma después
         return $this->success(Cache::remember($cacheKey, self::COURSE_STATS_TTL, function () use ($teacher) {
@@ -274,9 +276,10 @@ class TeacherDashboardController extends Controller
             ->where('school_year_id', $schoolYearId)
             ->get();
         
-        // Determinar estado del curso
+        // Estado del curso: el oficial vive en la tabla cursos
+        $curso = \App\Models\Curso::where('subject_id', $subjectId)->where('section_id', $sectionId)->first();
         $hasClosedRecords = $courseRecords->whereIn('status', ['aprobado', 'reprobado', 'concluido', 'retirado'])->isNotEmpty();
-        $status = $hasClosedRecords ? 'cerrado' : 'abierto';
+        $status = $curso ? $curso->estado : ($hasClosedRecords ? 'cerrado' : 'abierto');
         
         // Calcular estadísticas solo si hay registros
         $averageGrade = null;
@@ -305,6 +308,7 @@ class TeacherDashboardController extends Controller
             : 0;
         
         return [
+            'curso_id' => $curso?->id,
             'subject_id' => $subjectId,
             'subject_name' => $subjectName,
             'section_id' => $sectionId,

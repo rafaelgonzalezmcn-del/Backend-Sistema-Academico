@@ -67,6 +67,14 @@ class Section extends Model
     }
 
     /**
+     * Cursos (materias dictadas) de esta sección
+     */
+    public function cursos()
+    {
+        return $this->hasMany(Curso::class);
+    }
+
+    /**
      * Obtener el nombre completo de la sección (Grado + Nombre + Año)
      */
     public function getFullNameAttribute(): string

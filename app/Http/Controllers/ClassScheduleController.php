@@ -46,7 +46,32 @@ class ClassScheduleController extends Controller
             'section.schoolYear'
         ]);
 
-        $schedules = $query->paginate(15);
+        // Por año lectivo o por sección se devuelven TODOS los horarios (sin
+        // cortar en páginas): la pantalla de horarios los necesita completos.
+        // Antes siempre se devolvían solo los primeros 15.
+        if ($request->filled('section_id') || $request->filled('school_year_id')) {
+            $request->validate([
+                'section_id' => 'nullable|integer|exists:sections,id',
+                'school_year_id' => 'nullable|integer|exists:school_years,id',
+            ]);
+
+            $todos = $query
+                ->when($request->filled('section_id'), fn ($q) => $q->where('section_id', $request->integer('section_id')))
+                ->when($request->filled('school_year_id'), fn ($q) => $q->whereHas(
+                    'section',
+                    fn ($s) => $s->where('school_year_id', $request->integer('school_year_id'))
+                ))
+                ->orderBy('day')
+                ->orderBy('start_time')
+                ->get();
+
+            return response()->json([
+                'data' => ClassScheduleResource::collection($todos)->resolve(),
+                'meta' => ['total' => $todos->count()],
+            ]);
+        }
+
+        $schedules = $query->paginate(\App\Support\Paginacion::porPagina($request->query('per_page'), 15));
         
         return response()->json([
             'data' => ClassScheduleResource::collection($schedules)->resolve(),

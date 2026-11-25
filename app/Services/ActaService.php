@@ -32,7 +32,10 @@ class ActaService
             ->where('status', '!=', CourseClosureService::STATUS_CURSANDO)
             ->get();
 
-        $cerrado = $registros->isNotEmpty();
+        // El acta es oficial solo cuando el CURSO está cerrado. Si solo se
+        // cerró algún estudiante de forma individual, sigue siendo provisional.
+        $curso = $this->cierre->cursoDe($materia->id, $seccion->id);
+        $cerrado = $curso ? $curso->estaCerrado() : $registros->isNotEmpty();
 
         [$parciales, $filas] = $cerrado
             ? $this->desdeCierre($registros)
@@ -103,7 +106,9 @@ class ActaService
      */
     private function calculoProvisional(Subject $materia, Section $seccion): array
     {
-        $parciales = $this->cierre->parcialesEvaluables($materia->id)
+        $curso = $this->cierre->cursoDe($materia->id, $seccion->id);
+
+        $parciales = $this->cierre->parcialesEvaluables($materia->id, $curso?->id)
             ->map(fn ($p) => [
                 'id' => $p->id,
                 'nombre' => $p->nombre,
@@ -112,8 +117,8 @@ class ActaService
 
         $estudiantes = $this->cierre->getStudentsForCourse($materia, $seccion);
 
-        $filas = $estudiantes->map(function (User $estudiante) use ($materia, $parciales) {
-            $nota = $this->cierre->calculateFinalGrade($estudiante->id, $materia->id);
+        $filas = $estudiantes->map(function (User $estudiante) use ($materia, $parciales, $curso) {
+            $nota = $this->cierre->calculateFinalGrade($estudiante->id, $materia->id, $curso);
             $notasPorParcial = collect($nota['parciales'] ?? [])->keyBy('parcial_id');
 
             return $this->fila(

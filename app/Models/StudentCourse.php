@@ -24,7 +24,35 @@ class StudentCourse extends Model
         'observations',
         'closed_at',
         'closed_by_user_id',
+        'curso_id',
     ];
+
+    /**
+     * Cada registro del historial queda enlazado a su curso
+     * (materia + sección). Si el curso aún no existe, se crea.
+     */
+    protected static function booted(): void
+    {
+        static::creating(function (StudentCourse $registro) {
+            if ($registro->curso_id || !$registro->subject_id || !$registro->section_id) {
+                return;
+            }
+
+            $registro->curso_id = Curso::obtenerOCrear(
+                (int) $registro->subject_id,
+                (int) $registro->section_id,
+                $registro->profesor_id ? (int) $registro->profesor_id : null
+            )->id;
+        });
+    }
+
+    /**
+     * Curso (materia + sección) al que pertenece este registro
+     */
+    public function curso()
+    {
+        return $this->belongsTo(Curso::class, 'curso_id');
+    }
 
     protected $casts = [
         'final_grade' => 'decimal:2',

@@ -51,7 +51,7 @@ class TareaController extends Controller
         $this->authorize('create', Tarea::class);
         
         $modulo = Modulo::findOrFail($request->validated('modulo_id'));
-        $this->authorize('view', $modulo);
+        $this->authorize('gestionar', $modulo); // admin o profesor de ESE curso
 
 
         $tarea = $this->tareaService->create($request->validated(), $request);

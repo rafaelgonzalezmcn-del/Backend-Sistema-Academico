@@ -82,7 +82,9 @@ class EntregaController extends Controller
      */
     public function show(Tarea $tarea)
     {
-        $this->authorize('create', [Entrega::class, $tarea]);
+        // Permiso de VER (no de subir): con el curso cerrado el estudiante
+        // debe poder seguir consultando lo que entregó. La ruta ya exige rol estudiante.
+        $this->authorize('viewAny', [Entrega::class, $tarea]);
 
         try {
             $user = auth()->user();
@@ -291,17 +293,14 @@ class EntregaController extends Controller
     }
 
     /**
-     * ¿El usuario es estudiante de una sección donde se dicta la materia de la tarea?
+     * ¿El usuario es estudiante de la sección del curso al que pertenece la tarea?
      */
     private function estaInscritoEnMateria(\App\Models\User $usuario, Tarea $tarea): bool
     {
-        if ($usuario->role?->name !== 'estudiante' || !$usuario->section_id || !$tarea->modulo) {
-            return false;
-        }
-
-        return \App\Models\ClassSchedule::where('section_id', $usuario->section_id)
-            ->where('subject_id', $tarea->modulo->materia_id)
-            ->exists();
+        return \App\Support\AccesoCurso::esEstudianteDelCurso(
+            $usuario,
+            \App\Support\AccesoCurso::cursoDeModulo($tarea->modulo)
+        );
     }
 
     /**

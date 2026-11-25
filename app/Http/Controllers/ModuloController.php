@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Curso;
 use App\Models\Modulo;
+use App\Support\AccesoCurso;
 use App\Models\Material;
 use App\Models\Subject;
 use App\Http\Requests\StoreModuloRequest;
@@ -24,86 +26,151 @@ class ModuloController extends Controller
     ) {}
 
     /**
-     * Obtener módulos de una materia
-     * GET /materias/{materiaId}/modulos
+     * Encuentra el curso (materia + sección) del usuario dentro de una materia.
+     * Devuelve [curso, respuestaDeError]; solo uno de los dos tiene valor.
      */
-    public function index(int $materiaId)
+    private function cursoPara(\App\Models\User $user, int $materiaId, ?int $sectionId): array
     {
-        try {
-            // Verificar que la materia existe
-            $materia = Subject::findOrFail($materiaId);
-            
-            // La autorización se maneja por route middleware (auth:sanctum + active)
-            // + verificación adicional de acceso a la materia
-            $user = request()->user();
-            if (!$this->moduloService->canAccessMateria($user, $materiaId)) {
-                return response()->json(['message' => 'No tienes acceso a esta materia'], 403);
-            }
+        $curso = AccesoCurso::resolver($user, $materiaId, $sectionId);
 
-            $result = $this->moduloService->getByMateria($materiaId);
-
-            // Obtener las secciones donde el profesor enseña esta materia
-            $user = request()->user();
-            $sections = [];
-            if ($user && $user->isTeacher()) {
-                $schedules = \App\Models\ClassSchedule::where('subject_id', $materiaId)
-                    ->where('teacher_id', $user->id)
-                    ->with(['section:id,name,grade_id', 'section.grade:id,name'])
-                    ->get();
-                
-                $sections = $schedules->map(fn($s) => [
-                    'id' => $s->section->id,
-                    'name' => $s->section->name,
-                    'grade' => $s->section->grade->name ?? null
-                ])->unique('id')->values()->toArray();
-            }
-
-            return response()->json([
-                'data' => ModuloResource::collection($result['data'])->resolve(),
-                'meta' => [
-                    'materia' => [
-                        'id' => $result['materia']->id,
-                        'name' => $result['materia']->name,
-                    ],
-                    'sections' => $sections
-                ]
-            ]);
-
-        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
-            return response()->json(['message' => 'Materia no encontrada'], 404);
-        } catch (\Exception $e) {
-            Log::error('Error en modulos index: ' . $e->getMessage());
-            return response()->json(['message' => 'Error al obtener los módulos'], 500);
+        if ($curso) {
+            return [$curso, null];
         }
+
+        // Tiene acceso a la materia pero en varias secciones: debe decir cuál
+        if (!$sectionId && $this->moduloService->canAccessMateria($user, $materiaId)) {
+            return [null, response()->json([
+                'message' => 'Esta materia se dicta en varias secciones. Indica la sección (section_id).',
+            ], 422)];
+        }
+
+        return [null, response()->json(['message' => 'No tienes acceso a esta materia'], 403)];
     }
 
     /**
-     * Crear un nuevo módulo
-     * POST /modulos
+     * Listar módulos del curso del usuario en una materia
+     * GET /materias/{materiaId}/modulos?section_id=
+     * (ruta anterior; las pantallas nuevas usan GET /cursos/{curso}/modulos)
+     */
+    public function index(int $materiaId)
+    {
+        if (!Subject::whereKey($materiaId)->exists()) {
+            return response()->json(['message' => 'Materia no encontrada'], 404);
+        }
+
+        $sectionId = request()->integer('section_id') ?: null;
+
+        [$curso, $error] = $this->cursoPara(request()->user(), $materiaId, $sectionId);
+        if ($error) {
+            return $error;
+        }
+
+        return $this->respuestaModulos($curso);
+    }
+
+    /**
+     * Listar módulos de un curso
+     * GET /cursos/{curso}/modulos
+     */
+    public function indexCurso(Curso $curso)
+    {
+        if (!AccesoCurso::puedeVer(request()->user(), $curso)) {
+            return response()->json(['message' => 'No tienes acceso a este curso'], 403);
+        }
+
+        return $this->respuestaModulos($curso);
+    }
+
+    /** Módulos del curso con los datos que necesita la pantalla del aula. */
+    private function respuestaModulos(Curso $curso)
+    {
+        $user = request()->user();
+        $curso->loadMissing('subject:id,name');
+        $result = $this->moduloService->getByCurso($curso);
+
+        // Secciones donde el profesor es titular de esta materia
+        // (permite cambiar de paralelo desde el aula)
+        $sections = [];
+        if ($user->isTeacher()) {
+            $sections = Curso::where('subject_id', $curso->subject_id)
+                ->where('teacher_id', $user->id)
+                ->with(['section:id,name,grade_id', 'section.grade:id,name'])
+                ->get()
+                ->map(fn ($c) => [
+                    'id' => $c->section->id,
+                    'name' => $c->section->name,
+                    'grade' => $c->section->grade->name ?? null,
+                    'curso_id' => $c->id,
+                ])->values()->toArray();
+        }
+
+        return response()->json([
+            'data' => ModuloResource::collection($result['data'])->resolve(),
+            'meta' => [
+                'materia' => [
+                    'id' => $curso->subject->id,
+                    'name' => $curso->subject->name,
+                ],
+                'curso' => [
+                    'id' => $curso->id,
+                    'section_id' => $curso->section_id,
+                    'estado' => $curso->estado,
+                ],
+                'sections' => $sections,
+            ],
+        ]);
+    }
+
+    /**
+     * Crear módulo en el curso del usuario dentro de una materia
+     * POST /modulos   { materia_id, section_id?, nombre, descripcion? }
      */
     public function store(StoreModuloRequest $request)
     {
-        try {
-            // Authorization ya verificada por route middleware (role:profesor)
-            // + Policy adicional para verificar acceso a la materia
-            $user = request()->user();
-            $validated = $request->validated();
-            
-            if (!$this->moduloService->canAccessMateria($user, $validated['materia_id'])) {
-                return response()->json(['message' => 'No tienes acceso a esta materia'], 403);
-            }
+        $validated = $request->validated();
 
-            $modulo = $this->moduloService->create($validated);
-
-            return response()->json([
-                'message' => 'Módulo creado correctamente',
-                'data' => new ModuloResource($modulo)
-            ], 201);
-
-        } catch (\Exception $e) {
-            Log::error('Error en modulos store: ' . $e->getMessage());
-            return response()->json(['message' => 'Error al crear el módulo'], 500);
+        [$curso, $error] = $this->cursoPara(
+            $request->user(),
+            (int) $validated['materia_id'],
+            isset($validated['section_id']) ? (int) $validated['section_id'] : null
+        );
+        if ($error) {
+            return $error;
         }
+
+        return $this->crearEnCurso($request, $curso);
+    }
+
+    /**
+     * Crear módulo en un curso
+     * POST /cursos/{curso}/modulos   { nombre, descripcion? }
+     */
+    public function storeCurso(StoreModuloRequest $request, Curso $curso)
+    {
+        return $this->crearEnCurso($request, $curso);
+    }
+
+    private function crearEnCurso(StoreModuloRequest $request, Curso $curso)
+    {
+        if (!AccesoCurso::puedeModificar($request->user(), $curso)) {
+            return response()->json(['message' => 'No tienes acceso a esta materia'], 403);
+        }
+
+        $validated = $request->validated();
+
+        if ($this->moduloService->nombreRepetido($curso, $validated['nombre'])) {
+            return response()->json([
+                'message' => 'Ya existe un módulo con ese nombre en este curso',
+                'errors' => ['nombre' => ['Ya existe un módulo con ese nombre en este curso']],
+            ], 422);
+        }
+
+        $modulo = $this->moduloService->create($validated, $curso);
+
+        return response()->json([
+            'message' => 'Módulo creado correctamente',
+            'data' => new ModuloResource($modulo)
+        ], 201);
     }
 
     /**
@@ -112,26 +179,26 @@ class ModuloController extends Controller
      */
     public function update(UpdateModuloRequest $request, Modulo $modulo)
     {
-        try {
-            // F1: Verificar ownership - profesor debe enseñar esta materia
-            $user = request()->user();
-            if (!$this->moduloService->canAccessMateria($user, $modulo->materia_id)) {
-                return response()->json(['message' => 'No tienes acceso a este módulo'], 403);
-            }
-
-            $validated = $request->validated();
-
-            $modulo = $this->moduloService->update($modulo, $validated);
-
-            return response()->json([
-                'message' => 'Módulo actualizado correctamente',
-                'data' => new ModuloResource($modulo)
-            ]);
-
-        } catch (\Exception $e) {
-            Log::error('Error en modulos update: ' . $e->getMessage());
-            return response()->json(['message' => 'Error al actualizar el módulo'], 500);
+        if (!AccesoCurso::puedeModificarModulo($request->user(), $modulo)) {
+            return response()->json(['message' => 'No tienes acceso a este módulo'], 403);
         }
+
+        $validated = $request->validated();
+
+        if (isset($validated['nombre']) && $modulo->curso
+            && $this->moduloService->nombreRepetido($modulo->curso, $validated['nombre'], $modulo->id)) {
+            return response()->json([
+                'message' => 'Ya existe un módulo con ese nombre en este curso',
+                'errors' => ['nombre' => ['Ya existe un módulo con ese nombre en este curso']],
+            ], 422);
+        }
+
+        $modulo = $this->moduloService->update($modulo, $validated);
+
+        return response()->json([
+            'message' => 'Módulo actualizado correctamente',
+            'data' => new ModuloResource($modulo)
+        ]);
     }
 
     /**
@@ -140,32 +207,23 @@ class ModuloController extends Controller
      */
     public function destroy(Modulo $modulo)
     {
-        try {
-            // F1: Verificar ownership - profesor debe enseñar esta materia
-            $user = request()->user();
-            if (!$this->moduloService->canAccessMateria($user, $modulo->materia_id)) {
-                return response()->json(['message' => 'No tienes acceso a este módulo'], 403);
-            }
-
-            // Verificar si tiene tareas asociadas antes de eliminar
-            $tieneTareas = DB::table('tareas')
-                ->where('modulo_id', $modulo->id)
-                ->exists();
-            
-            if ($tieneTareas) {
-                return response()->json([
-                    'message' => 'No puedes eliminar el módulo porque tiene tareas asociadas. Elimina las tareas primero.'
-                ], 409);
-            }
-
-            $this->moduloService->delete($modulo);
-
-            return response()->json(['message' => 'Módulo eliminado correctamente']);
-
-        } catch (\Exception $e) {
-            Log::error('Error en modulos destroy: ' . $e->getMessage());
-            return response()->json(['message' => 'Error al eliminar el módulo'], 500);
+        if (!AccesoCurso::puedeModificarModulo(request()->user(), $modulo)) {
+            return response()->json(['message' => 'No tienes acceso a este módulo'], 403);
         }
+
+        $tieneTareas = DB::table('tareas')
+            ->where('modulo_id', $modulo->id)
+            ->exists();
+
+        if ($tieneTareas) {
+            return response()->json([
+                'message' => 'No puedes eliminar el módulo porque tiene tareas asociadas. Elimina las tareas primero.'
+            ], 409);
+        }
+
+        $this->moduloService->delete($modulo);
+
+        return response()->json(['message' => 'Módulo eliminado correctamente']);
     }
 
     /**
@@ -174,12 +232,15 @@ class ModuloController extends Controller
      */
     public function uploadMaterial(StoreMaterialRequest $request, Modulo $modulo)
     {
+        // El rol se verifica en la ruta; aquí, que sea el profesor de ESE curso
+        // y que el curso esté abierto. Va fuera del try para que el aviso de
+        // "curso cerrado" (409) no se convierta en un error 500.
+        $user = request()->user();
+        if (!AccesoCurso::puedeModificarModulo($user, $modulo)) {
+            return response()->json(['message' => 'No tienes acceso a esta materia'], 403);
+        }
+
         try {
-            // El rol se verifica en la ruta; aquí se valida que el profesor dicte esta materia
-            $user = request()->user();
-            if (!$this->moduloService->canAccessMateria($user, $modulo->materia_id)) {
-                return response()->json(['message' => 'No tienes acceso a esta materia'], 403);
-            }
             $validated = $request->validated();
 
             $material = $this->materialService->upload($modulo, $user, $validated);

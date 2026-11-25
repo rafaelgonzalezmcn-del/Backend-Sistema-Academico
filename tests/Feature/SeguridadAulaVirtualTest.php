@@ -46,7 +46,8 @@ beforeEach(function () {
 
     $this->modulo = Modulo::create([
         'nombre' => 'Módulo 1',
-        'materia_id' => $this->subject->id,
+        'curso_id' => \App\Models\Curso::where('subject_id', $this->subject->id)
+            ->where('section_id', $this->section->id)->value('id'),
     ]);
 });
 

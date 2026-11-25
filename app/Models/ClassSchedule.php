@@ -17,13 +17,48 @@ class ClassSchedule extends Model
         // school_year_id fue eliminado - se deriva automáticamente desde section
         'day',
         'start_time',
-        'end_time'
+        'end_time',
+        'curso_id',
     ];
 
     protected $casts = [
         'start_time' => 'datetime:H:i',
         'end_time' => 'datetime:H:i',
     ];
+
+    /**
+     * Cada horario pertenece a un curso (materia + sección).
+     * Al guardar un horario se busca su curso y, si no existe, se crea.
+     * Así el curso aparece solo, sin que el administrador tenga que crearlo.
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (ClassSchedule $horario) {
+            if (!$horario->subject_id || !$horario->section_id) {
+                return;
+            }
+
+            $cambioDeCurso = $horario->isDirty('subject_id') || $horario->isDirty('section_id');
+
+            if ($horario->curso_id && !$cambioDeCurso) {
+                return;
+            }
+
+            $horario->curso_id = Curso::obtenerOCrear(
+                (int) $horario->subject_id,
+                (int) $horario->section_id,
+                $horario->teacher_id ? (int) $horario->teacher_id : null
+            )->id;
+        });
+    }
+
+    /**
+     * Curso (materia + sección) al que pertenece este horario
+     */
+    public function curso()
+    {
+        return $this->belongsTo(Curso::class, 'curso_id');
+    }
 
     /**
      * Relación con profesor

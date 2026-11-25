@@ -30,3 +30,16 @@ Artisan::command('archivos:privatizar', function () {
 
     $this->info("Listo: {$movidos} archivo(s) movidos al disco privado.");
 })->purpose('Mover archivos de materiales, tareas y entregas al disco privado');
+
+/*
+| Crea los cursos (materia + sección) que falten y enlaza horarios,
+| historial y módulos. Hace lo mismo que la migración de datos de cursos y
+| se puede repetir sin duplicar nada. Útil después de ejecutar un seeder
+| que inserta horarios directamente en la base.
+*/
+Artisan::command('cursos:sincronizar', function () {
+    $migracion = require database_path('migrations/2026_11_12_000002_vincular_datos_existentes_a_cursos.php');
+    $migracion->up();
+
+    $this->info('Listo: cursos sincronizados.');
+})->purpose('Crear los cursos que falten y enlazar los datos existentes');

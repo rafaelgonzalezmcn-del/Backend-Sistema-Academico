@@ -2,6 +2,9 @@
 
 namespace App\Services;
 
+use App\Models\Curso;
+use App\Models\SchoolYear;
+use App\Traits\LogsActivity;
 use App\Models\StudentCourse;
 use App\Models\Subject;
 use App\Models\User;
@@ -14,6 +17,8 @@ use Illuminate\Validation\ValidationException;
 
 class CourseClosureService
 {
+    use LogsActivity;
+
     const STATUS_CURSANDO = 'cursando';
     const STATUS_APROBADO = 'aprobado';
     const STATUS_REPROBADO = 'reprobado';
@@ -24,9 +29,14 @@ class CourseClosureService
     const PASSING_PERCENTAGE = 70.00;
 
     /**
-     * Cierre masivo para todos los estudiantes de una materia+sección
-     * 
-     * FLUJO: Sin éxito parcial - si falla uno, falla todo
+     * Cierre del curso completo (todos los estudiantes de la sección).
+     *
+     * - Calcula y guarda la nota oficial de cada estudiante en el historial.
+     * - Respeta a los estudiantes que ya se cerraron uno por uno: no
+     *   recalcula ni sobrescribe su nota.
+     * - Marca el curso como CERRADO: desde ese momento es de solo lectura.
+     *
+     * Todo ocurre en una transacción: si falla un estudiante, no se guarda nada.
      */
     public function closeCourseMassive(
         Subject $subject,
@@ -34,85 +44,63 @@ class CourseClosureService
         User $profesor,
         array $options = []
     ): array {
-        $schoolYear = $section->schoolYear;
-        
-        if (!$schoolYear) {
-            throw ValidationException::withMessages([
-                'section' => 'La sección no tiene año lectivo asignado'
-            ]);
-        }
-
+        $schoolYear = $this->anioLectivoDe($section);
         $students = $this->getStudentsForCourse($subject, $section);
-        
+
         if ($students->isEmpty()) {
             throw ValidationException::withMessages([
                 'students' => 'No hay estudiantes en esta materia'
             ]);
         }
 
-        // VERIFICACIÓN GLOBAL antes de procesar CUALQUIER estudiante
-        $alreadyClosed = $this->isCourseAlreadyClosedForSubject(
-            $subject->id,
-            $section->id,
-            $schoolYear->id
-        );
+        $courseProfessor = $this->getCourseProfessor($subject, $section);
+        $curso = Curso::obtenerOCrear($subject->id, $section->id, $courseProfessor?->id);
 
-        if ($alreadyClosed) {
+        if ($curso->estaCerrado()) {
             throw ValidationException::withMessages([
                 'course' => 'Este curso ya fue cerrado y no puede modificarse'
             ]);
         }
 
-        // TRANSACCIÓN única - si falla uno, revierte TODO
-        return DB::transaction(function () use ($subject, $section, $schoolYear, $profesor, $options, $students) {
-            $processed = 0;
-            $now = now()->toDateString();
-            $courseProfessor = $this->getCourseProfessor($subject, $section);
-
-            foreach ($students as $student) {
-                // Calcular nota FINAL del estudiante - теперь возвращает массив
-                $gradeData = $this->calculateFinalGrade($student->id, $subject->id);
-                
-                // Calcular notas por parcial
-                $parcialGrades = $gradeData['parciales'] ?? [];
-                
-                // Determinar estado basado en porcentaje (70%)
-                $status = $this->determineStatus($gradeData);
-                
-                // Extraer datos para guardar
-                $finalGrade = $gradeData['percentage'] ?? null;
-                $totalObtained = $gradeData['total_obtained'] ?? null;
-                $totalPossible = $gradeData['total_possible'] ?? null;
-
-                // Observaciones
-                $observations = $options['observations'] ?? null;
-
-                // SOLO CREATE - sin update, sin updateOrCreate
-                // Si falla (ej: constraint único), la excepción sube y hace rollback
-                StudentCourse::create([
-                    'student_id' => $student->id,
-                    'subject_id' => $subject->id,
-                    'section_id' => $section->id,
-                    'school_year_id' => $schoolYear->id,
-                    'profesor_id' => $courseProfessor?->id,
-                    'final_grade' => $finalGrade,
-                    'parcial_grades' => $parcialGrades,
-                    'total_score_obtained' => $totalObtained,
-                    'total_score_possible' => $totalPossible,
-                    'passing_percentage' => self::PASSING_PERCENTAGE,
-                    'status' => $status,
-                    'observations' => $observations,
-                    'closed_at' => $now,
-                    'closed_by_user_id' => $profesor->id,
+        return DB::transaction(function () use ($curso, $subject, $section, $schoolYear, $profesor, $options, $students, $courseProfessor) {
+            // Bloquea la fila del curso: dos cierres simultáneos no pueden pasar a la vez
+            $curso = Curso::lockForUpdate()->find($curso->id);
+            if ($curso->estaCerrado()) {
+                throw ValidationException::withMessages([
+                    'course' => 'Este curso ya fue cerrado y no puede modificarse'
                 ]);
-
-                $processed++;
             }
 
-            // Solo llega aquí si todos los estudiantes se procesaron exitosamente
+            $procesados = 0;
+            $yaCerrados = 0;
+
+            foreach ($students as $student) {
+                $registro = $this->registroDelEstudiante($student->id, $subject->id, $section->id, $schoolYear->id);
+
+                if ($registro && $registro->isClosed()) {
+                    $yaCerrados++; // se cerró individualmente antes: se respeta
+                    continue;
+                }
+
+                $this->guardarNotaOficial(
+                    $student, $subject, $section, $schoolYear, $curso,
+                    $courseProfessor, $profesor, $options['observations'] ?? null
+                );
+                $procesados++;
+            }
+
+            $curso->update([
+                'estado' => Curso::ESTADO_CERRADO,
+                'closed_at' => now(),
+                'closed_by_user_id' => $profesor->id,
+            ]);
+
+            $this->logActivity($this->logEvent('curso', 'closed'), $curso, null, true);
+
             return [
                 'message' => 'Curso cerrado correctamente',
-                'processed_students' => $processed,
+                'processed_students' => $procesados,
+                'already_closed_students' => $yaCerrados,
                 'total_students' => $students->count(),
                 'errors' => []
             ];
@@ -120,7 +108,10 @@ class CourseClosureService
     }
 
     /**
-     * Cierre para un estudiante específico
+     * Cierre de UN estudiante (por ejemplo, un retiro antes de fin de año).
+     *
+     * Guarda la nota oficial solo de ese estudiante. El curso sigue abierto
+     * para los demás; después se cierra el curso completo con normalidad.
      */
     public function closeCourseForStudent(
         User $student,
@@ -129,54 +120,192 @@ class CourseClosureService
         User $profesor,
         array $options = []
     ): StudentCourse {
+        $schoolYear = $this->anioLectivoDe($section);
+
+        if ((int) $student->section_id !== (int) $section->id) {
+            throw ValidationException::withMessages([
+                'student' => 'El estudiante no pertenece a esta sección'
+            ]);
+        }
+
+        $courseProfessor = $this->getCourseProfessor($subject, $section);
+        $curso = Curso::obtenerOCrear($subject->id, $section->id, $courseProfessor?->id);
+
+        if ($curso->estaCerrado()) {
+            throw ValidationException::withMessages([
+                'course' => 'Este curso ya fue cerrado y no puede modificarse'
+            ]);
+        }
+
+        $registro = $this->registroDelEstudiante($student->id, $subject->id, $section->id, $schoolYear->id);
+        if ($registro && $registro->isClosed()) {
+            throw ValidationException::withMessages([
+                'student' => 'El curso ya fue cerrado para este estudiante'
+            ]);
+        }
+
+        $registro = $this->guardarNotaOficial(
+            $student, $subject, $section, $schoolYear, $curso,
+            $courseProfessor, $profesor, $options['observations'] ?? null
+        );
+
+        $this->logActivity($this->logEvent('curso', 'student_closed'), $registro, null, true);
+
+        return $registro;
+    }
+
+    /**
+     * Reabrir un curso cerrado (solo administrador).
+     *
+     * Las notas oficiales se anulan y el curso vuelve a aceptar cambios;
+     * al cerrarlo de nuevo se recalculan. Las notas anteriores y el motivo
+     * quedan guardados en el registro de actividad, así no se pierde nada.
+     *
+     * No se permite si algún estudiante ya cambió de sección (por ejemplo,
+     * fue promovido): reabrir mezclaría su historial con su curso actual.
+     */
+    public function reabrir(Curso $curso, User $admin, string $motivo): Curso
+    {
+        if (!$curso->estaCerrado()) {
+            throw ValidationException::withMessages([
+                'course' => 'Este curso no está cerrado'
+            ]);
+        }
+
+        $movidos = StudentCourse::where('curso_id', $curso->id)
+            ->whereHas('student', fn ($q) => $q->where(fn ($w) => $w
+                ->whereNull('section_id')
+                ->orWhere('section_id', '!=', $curso->section_id)))
+            ->count();
+
+        if ($movidos > 0) {
+            throw ValidationException::withMessages([
+                'course' => "No se puede reabrir: {$movidos} estudiante(s) de este curso ya no pertenecen a la sección "
+                    . '(por ejemplo, fueron promovidos). Reabrirlo cambiaría su historial académico.'
+            ]);
+        }
+
+        return DB::transaction(function () use ($curso, $admin, $motivo) {
+            $curso = Curso::lockForUpdate()->find($curso->id);
+
+            $registros = StudentCourse::where('curso_id', $curso->id)
+                ->where('status', '!=', self::STATUS_CURSANDO)
+                ->get();
+
+            // Lo que había antes, para el registro de actividad
+            $anterior = [
+                'motivo' => $motivo,
+                'reabierto_por' => $admin->id,
+                'cerrado_el' => $curso->closed_at?->toIso8601String(),
+                'cerrado_por' => $curso->closed_by_user_id,
+                'notas_anuladas' => $registros->map(fn ($r) => [
+                    'student_id' => $r->student_id,
+                    'status' => $r->status,
+                    'final_grade' => $r->final_grade,
+                    'total_score_obtained' => $r->total_score_obtained,
+                    'total_score_possible' => $r->total_score_possible,
+                    'parcial_grades' => $r->parcial_grades,
+                    'closed_at' => $r->closed_at?->toDateString(),
+                ])->values()->all(),
+            ];
+
+            StudentCourse::whereIn('id', $registros->pluck('id'))->update([
+                'status' => self::STATUS_CURSANDO,
+                'final_grade' => null,
+                'parcial_grades' => null,
+                'total_score_obtained' => null,
+                'total_score_possible' => null,
+                'closed_at' => null,
+                'closed_by_user_id' => null,
+            ]);
+
+            $curso->update([
+                'estado' => Curso::ESTADO_ABIERTO,
+                'closed_at' => null,
+                'closed_by_user_id' => null,
+            ]);
+
+            $this->logActivity($this->logEvent('curso', 'reopened'), $curso, $anterior, true);
+
+            return $curso->fresh();
+        });
+    }
+
+    /** Año lectivo de la sección; error claro si no tiene. */
+    private function anioLectivoDe(Section $section): SchoolYear
+    {
         $schoolYear = $section->schoolYear;
-        
+
         if (!$schoolYear) {
             throw ValidationException::withMessages([
                 'section' => 'La sección no tiene año lectivo asignado'
             ]);
         }
 
-        // VERIFICACIÓN GLOBAL
-        $alreadyClosed = $this->isCourseAlreadyClosedForSubject(
-            $subject->id,
-            $section->id,
-            $schoolYear->id
+        return $schoolYear;
+    }
+
+    /** Registro del historial de un estudiante en un curso y año. */
+    private function registroDelEstudiante(int $studentId, int $subjectId, int $sectionId, int $schoolYearId): ?StudentCourse
+    {
+        return StudentCourse::where('student_id', $studentId)
+            ->where('subject_id', $subjectId)
+            ->where('section_id', $sectionId)
+            ->where('school_year_id', $schoolYearId)
+            ->first();
+    }
+
+    /**
+     * Calcula y guarda la nota oficial de un estudiante.
+     * Si ya existe su registro (curso reabierto) se actualiza; si no, se crea.
+     */
+    private function guardarNotaOficial(
+        User $student,
+        Subject $subject,
+        Section $section,
+        SchoolYear $schoolYear,
+        Curso $curso,
+        ?User $courseProfessor,
+        User $cerradoPor,
+        ?string $observaciones
+    ): StudentCourse {
+        $gradeData = $this->calculateFinalGrade($student->id, $subject->id, $curso);
+
+        return StudentCourse::updateOrCreate(
+            [
+                'student_id' => $student->id,
+                'subject_id' => $subject->id,
+                'section_id' => $section->id,
+                'school_year_id' => $schoolYear->id,
+            ],
+            [
+                'curso_id' => $curso->id,
+                'profesor_id' => $courseProfessor?->id,
+                'final_grade' => $gradeData['percentage'] ?? null,
+                'parcial_grades' => $gradeData['parciales'] ?? [],
+                'total_score_obtained' => $gradeData['total_obtained'] ?? null,
+                'total_score_possible' => $gradeData['total_possible'] ?? null,
+                'passing_percentage' => self::PASSING_PERCENTAGE,
+                'status' => $this->determineStatus($gradeData),
+                'observations' => $observaciones,
+                'closed_at' => now()->toDateString(),
+                'closed_by_user_id' => $cerradoPor->id,
+            ]
         );
+    }
 
-        if ($alreadyClosed) {
-            throw ValidationException::withMessages([
-                'course' => 'Este curso ya fue cerrado y no puede modificarse'
-            ]);
-        }
+    /** Curso de una materia en una sección (null si no existe). */
+    public function cursoDe(int $subjectId, int $sectionId): ?Curso
+    {
+        return Curso::where('subject_id', $subjectId)->where('section_id', $sectionId)->first();
+    }
 
-        $gradeData = $this->calculateFinalGrade($student->id, $subject->id);
-        $parcialGrades = $gradeData['parciales'] ?? [];
-        $status = $this->determineStatus($gradeData);
-        $courseProfessor = $this->getCourseProfessor($subject, $section);
-        
-        // Extraer datos para guardar
-        $finalGrade = $gradeData['percentage'] ?? null;
-        $totalObtained = $gradeData['total_obtained'] ?? null;
-        $totalPossible = $gradeData['total_possible'] ?? null;
+    /** Curso de la materia en la sección donde está hoy el estudiante. */
+    private function cursoActualDelEstudiante(int $studentId, int $subjectId): ?Curso
+    {
+        $sectionId = User::whereKey($studentId)->value('section_id');
 
-        // SOLO CREATE
-        return StudentCourse::create([
-            'student_id' => $student->id,
-            'subject_id' => $subject->id,
-            'section_id' => $section->id,
-            'school_year_id' => $schoolYear->id,
-            'profesor_id' => $courseProfessor?->id,
-            'final_grade' => $finalGrade,
-            'parcial_grades' => $parcialGrades,
-            'total_score_obtained' => $totalObtained,
-            'total_score_possible' => $totalPossible,
-            'passing_percentage' => self::PASSING_PERCENTAGE,
-            'status' => $status,
-            'observations' => $options['observations'] ?? null,
-            'closed_at' => now()->toDateString(),
-            'closed_by_user_id' => $profesor->id,
-        ]);
+        return $sectionId ? $this->cursoDe($subjectId, (int) $sectionId) : null;
     }
 
     /**
@@ -198,6 +327,15 @@ class CourseClosureService
         int $sectionId,
         int $schoolYearId
     ): bool {
+        // El estado oficial vive en el curso. Un cierre individual de un
+        // estudiante NO cierra el curso para los demás.
+        $curso = $this->cursoDe($subjectId, $sectionId);
+
+        if ($curso) {
+            return $curso->estaCerrado();
+        }
+
+        // Sin curso (datos muy antiguos): se mira el historial
         return StudentCourse::where('subject_id', $subjectId)
             ->where('section_id', $sectionId)
             ->where('school_year_id', $schoolYearId)
@@ -218,18 +356,26 @@ class CourseClosureService
      *
      * @return array{total_obtained: float, total_possible: float, percentage: float, final_grade: float, parciales: array}|null
      */
-    public function calculateFinalGrade(int $studentId, int $subjectId): ?array
+    public function calculateFinalGrade(int $studentId, int $subjectId, ?Curso $curso = null): ?array
     {
+        // La nota se calcula sobre UN curso (materia + sección), no sobre
+        // toda la materia. Si no se indica, se usa el curso de la sección
+        // actual del estudiante.
+        $curso ??= $this->cursoActualDelEstudiante($studentId, $subjectId);
+        $cursoId = $curso?->id;
+
         $tieneCalificaciones = Entrega::where('estudiante_id', $studentId)
             ->whereNotNull('nota')
-            ->whereHas('tarea.modulo', fn ($q) => $q->where('materia_id', $subjectId))
+            ->whereHas('tarea.modulo', fn ($q) => $cursoId
+                ? $q->where('curso_id', $cursoId)
+                : $q->whereHas('curso', fn ($c) => $c->where('subject_id', $subjectId)))
             ->exists();
 
         if (!$tieneCalificaciones) {
             return null;
         }
 
-        $parciales = $this->parcialesEvaluables($subjectId);
+        $parciales = $this->parcialesEvaluables($subjectId, $cursoId);
 
         $notaService = app(NotaService::class);
         $totalObtained = 0.0;
@@ -314,10 +460,12 @@ class CourseClosureService
      * "Parcial 2" creado por defecto y nunca usado) no cuenta; si contara,
      * restaría su nota máxima a todos los estudiantes.
      */
-    public function parcialesEvaluables(int $subjectId)
+    public function parcialesEvaluables(int $subjectId, ?int $cursoId = null)
     {
         return Parcial::with('parametros')
-            ->whereHas('modulo', fn ($q) => $q->where('materia_id', $subjectId))
+            ->whereHas('modulo', fn ($q) => $cursoId
+                ? $q->where('curso_id', $cursoId)
+                : $q->whereHas('curso', fn ($c) => $c->where('subject_id', $subjectId)))
             ->whereExists(fn ($q) => $q->from('tareas')
                 ->whereColumn('tareas.parcial_id', 'parciales.id')
                 ->whereNull('tareas.deleted_at'))

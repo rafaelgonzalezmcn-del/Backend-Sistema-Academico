@@ -129,18 +129,13 @@ class EntregaService
             ];
         }
         
-        // Obtener las secciones que tienen esta materia asignada
-        $seccionesConMateria = \App\Models\ClassSchedule::where('subject_id', $materiaId)
-            ->pluck('section_id')
-            ->unique();
-        
-        // Obtener todos los estudiantes activos en esas secciones
-        $estudiantes = \App\Models\User::whereIn('section_id', $seccionesConMateria)
-            ->whereHas('role', function($query) {
-                $query->where('name', 'estudiante');
-            })
-            ->where('activo', true)
-            ->get(['id', 'first_name', 'last_name', 'email', 'section_id']);
+        // Solo los estudiantes de la sección del curso de esta tarea
+        $curso = \App\Support\AccesoCurso::cursoDeModulo($modulo instanceof \App\Models\Modulo ? $modulo : null);
+
+        $estudiantes = $curso
+            ? \App\Support\AccesoCurso::estudiantes($curso)
+                ->get(['id', 'first_name', 'last_name', 'email', 'section_id'])
+            : collect();
 
         // Crear lista completa de estudiantes con su estado de entrega
         $estudiantesConEstado = $estudiantes->map(function($estudiante) use ($entregas) {
@@ -235,17 +230,12 @@ class EntregaService
             ];
         }
 
-        // Obtener stats de la clase usando $materiaId ya obtenido
-        $seccionesConMateria = \App\Models\ClassSchedule::where('subject_id', $materiaId)
-            ->pluck('section_id')
-            ->unique();
-        
-        $totalEstudiantes = \App\Models\User::whereIn('section_id', $seccionesConMateria)
-            ->whereHas('role', function($query) {
-                $query->where('name', 'estudiante');
-            })
-            ->where('activo', true)
-            ->count();
+        // Solo cuentan los estudiantes de la sección del curso de esta tarea
+        $curso = \App\Support\AccesoCurso::cursoDeModulo($modulo instanceof \App\Models\Modulo ? $modulo : null);
+
+        $totalEstudiantes = $curso
+            ? \App\Support\AccesoCurso::estudiantes($curso)->count()
+            : 0;
 
         $totalEntregados = Entrega::where('tarea_id', $tarea->id)->count();
 
