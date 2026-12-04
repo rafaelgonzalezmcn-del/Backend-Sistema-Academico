@@ -46,8 +46,9 @@ class ClassScheduleService
             throw new \Exception('El usuario seleccionado no es un profesor válido');
         }
 
-        // Validar que start_time < end_time
-        if ($data['start_time'] >= $data['end_time']) {
+        // Validar que start_time < end_time (horas ya normalizadas a HH:MM;
+        // ver NormalizaHoras: antes "9:30" se tomaba como posterior a "10:00")
+        if ($this->horaHHMM($data['start_time']) >= $this->horaHHMM($data['end_time'])) {
             throw new \Exception('La hora de inicio debe ser menor que la hora de fin');
         }
 
@@ -82,9 +83,12 @@ class ClassScheduleService
      */
     public function update(ClassSchedule $schedule, array $data): ClassSchedule
     {
-        // Validar times si ambos están presentes
-        if (isset($data['start_time']) && isset($data['end_time'])) {
-            if ($data['start_time'] >= $data['end_time']) {
+        // Validar el orden de las horas con la hora que cambia y la que ya
+        // tenía el horario (antes solo se revisaba si llegaban las dos)
+        if (isset($data['start_time']) || isset($data['end_time'])) {
+            $inicio = $this->horaHHMM($data['start_time'] ?? $schedule->start_time);
+            $fin = $this->horaHHMM($data['end_time'] ?? $schedule->end_time);
+            if ($inicio >= $fin) {
                 throw new \Exception('La hora de inicio debe ser menor que la hora de fin');
             }
         }
@@ -572,5 +576,21 @@ class ClassScheduleService
                 'school_year_id' => $schoolYearId
             ]
         ];
+    }
+
+    /**
+     * Hora como texto "HH:MM" con dos dígitos, para compararlas bien.
+     */
+    private function horaHHMM($hora): string
+    {
+        if ($hora instanceof \DateTimeInterface) {
+            return $hora->format('H:i');
+        }
+
+        if (is_string($hora) && preg_match('/^\s*(\d{1,2}):(\d{2})/', $hora, $m)) {
+            return sprintf('%02d:%s', (int) $m[1], $m[2]);
+        }
+
+        return (string) $hora;
     }
 }

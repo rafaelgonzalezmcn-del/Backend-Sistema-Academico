@@ -91,6 +91,20 @@ class SchoolYearController extends Controller
         
         $this->authorize('activate', $schoolYear);
 
+        // Si el año que se va a desactivar tiene cursos sin cerrar, se avisa
+        // y solo se continúa con confirmar: true. Al activar otro año, esos
+        // cursos desaparecen de las pantallas de profesores y estudiantes.
+        $actual = $this->schoolYearService->cursosAbiertosDelAnioActivo();
+        if (($actual['anio_id'] ?? null) !== $schoolYear->id
+            && $actual['cursos_abiertos'] > 0
+            && !request()->boolean('confirmar')) {
+            return response()->json([
+                'message' => "El año {$actual['anio']} todavía tiene {$actual['cursos_abiertos']} curso(s) sin cerrar. "
+                    . 'Si activas otro año, profesores y estudiantes dejarán de verlos.',
+                'data' => array_merge(['requiere_confirmacion' => true], $actual),
+            ], 409);
+        }
+
         $schoolYear = $this->schoolYearService->activate($schoolYear);
 
         return response()->json([

@@ -124,7 +124,8 @@ class TareaService
                     'archivo' => $entrega->archivo,
                     'fecha_entrega' => $entrega->fecha_entrega,
                     'nota' => $entrega->nota,
-                    'observaciones' => $entrega->observaciones
+                    'observaciones' => $entrega->observaciones,
+                    'minutos_retraso' => $entrega->archivo ? $tarea->minutosDeRetraso($entrega->fecha_entrega) : 0,
                 ] : null;
                 
                 return $tarea;
@@ -214,6 +215,9 @@ class TareaService
             $data['puntaje_maximo'] = $this->obtenerNotaMaxima($validated);
         } elseif (!empty($validated['puntaje_maximo'])) {
             $data['puntaje_maximo'] = $validated['puntaje_maximo'];
+        }
+        if (array_key_exists('permite_entrega_tardia', $validated)) {
+            $data['permite_entrega_tardia'] = (bool) $validated['permite_entrega_tardia'];
         }
         if ($enviado('parcial_id')) {
             $data['parcial_id'] = $parcialId;

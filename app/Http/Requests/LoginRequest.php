@@ -2,10 +2,19 @@
 
 namespace App\Http\Requests;
 
+use App\Http\Requests\Concerns\LimpiaNombres;
 use Illuminate\Foundation\Http\FormRequest;
 
 class LoginRequest extends FormRequest
 {
+    use LimpiaNombres;
+
+    /** Se puede iniciar sesión escribiendo el correo con mayúsculas */
+    protected function prepareForValidation(): void
+    {
+        $this->normalizarCorreo();
+    }
+
     public function authorize(): bool
     {
         return true;

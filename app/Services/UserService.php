@@ -19,7 +19,7 @@ class UserService
             $section = \App\Models\Section::find($data['section_id']);
             if ($section && !$section->hasAvailableSpace()) {
                 $enrolled = $section->getEnrolledCount();
-                throw new \Exception(
+                throw new \App\Exceptions\ReglaNegocioException(
                     "La sección '{$section->name}' ha alcanzado su capacidad máxima ({$enrolled}/{$section->max_capacity} estudiantes)"
                 );
             }
@@ -31,7 +31,7 @@ class UserService
             'email' => isset($data['email']) ? strtolower(trim($data['email'])) : null,
             'password' => Hash::make($data['password']),
             'identification_number' => isset($data['identification_number'])
-                ? preg_replace('/\D/', '', $data['identification_number'])
+                ? strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $data['identification_number']))
                 : null,
             'phone' => $data['phone'] ?? null,
             'role_id' => $data['role_id'],
@@ -55,7 +55,7 @@ class UserService
             'last_name' => $data['last_name'] ?? $user->last_name,
             'email' => isset($data['email']) ? strtolower(trim($data['email'])) : $user->email,
             'identification_number' => isset($data['identification_number'])
-                ? preg_replace('/\D/', '', $data['identification_number'])
+                ? strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $data['identification_number']))
                 : $user->identification_number,
             'phone' => $data['phone'] ?? $user->phone,
             'role_id' => $data['role_id'] ?? $user->role_id,
@@ -123,12 +123,27 @@ class UserService
             throw new \Exception('La sección seleccionada no existe');
         }
 
-        // Verificar cupo disponible (skip si force=true)
-        if (!$force && !$section->hasAvailableSpace()) {
+        // Verificar cupo disponible. Siempre: antes "force" también saltaba
+        // este control y una sección de 1 cupo terminaba con 2 estudiantes.
+        // (Si el estudiante ya está en esa sección no ocupa un cupo nuevo.)
+        if ($user->section_id != $sectionId && !$section->hasAvailableSpace()) {
             $enrolled = $section->getEnrolledCount();
             throw new \Exception(
                 "La sección '{$section->name}' ha alcanzado su capacidad máxima ({$enrolled}/{$section->max_capacity} estudiantes)"
             );
+        }
+
+        // Un cambio de sección no puede cambiar el grado ni el año lectivo:
+        // eso es una promoción y debe pasar por sus reglas (materias aprobadas).
+        // Si la sección actual ya no existe (fue eliminada) sí se permite reubicar.
+        $actual = $user->section_id ? \App\Models\Section::find($user->section_id) : null;
+        if ($actual && $actual->id != $section->id) {
+            if ($actual->school_year_id != $section->school_year_id) {
+                throw new \Exception('No se puede cambiar de año lectivo con un cambio de sección. Para eso use el módulo de Promociones.');
+            }
+            if ($actual->grade_id != $section->grade_id) {
+                throw new \Exception('No se puede cambiar de grado con un cambio de sección. Para pasar a otro grado use el módulo de Promociones.');
+            }
         }
 
         // Verificar si ya tiene una sección asignada

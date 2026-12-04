@@ -43,8 +43,8 @@ Route::get('/archivos', [\App\Http\Controllers\ArchivoController::class, 'ver'])
 | Rutas Públicas
 |--------------------------------------------------------------------------
 */
-// Login más restrictivo - 10 requests/minuto para prevenir brute force
-Route::middleware(['throttle:10,1'])->group(function () {
+// Login: 5 intentos por minuto por correo + IP, y 60 por IP (ver AppServiceProvider)
+Route::middleware(['throttle:login'])->group(function () {
     Route::post('/login', [AuthController::class, 'login']);
 });
 
@@ -320,8 +320,10 @@ Route::middleware(['auth:sanctum', 'active', 'throttle:60,1'])->group(function (
     Route::get('/cursos/{curso}/modulos', [ModuloController::class, 'indexCurso']);
 });
 
-// Rutas de modificación (profesor y admin)
-Route::middleware(['auth:sanctum', 'active', 'role:profesor,admin', 'throttle:60,1'])->group(function () {
+// Rutas de modificación del contenido del curso: solo el profesor.
+// El admin supervisa (ve todo, cambia el profesor y reabre cursos), pero no
+// crea ni edita módulos o materiales; antes podía crear módulos pero no tareas.
+Route::middleware(['auth:sanctum', 'active', 'role:profesor', 'throttle:60,1'])->group(function () {
     Route::post('/cursos/{curso}/modulos', [ModuloController::class, 'storeCurso']);
     // CRUD de módulos
     Route::post('/modulos', [ModuloController::class, 'store']);

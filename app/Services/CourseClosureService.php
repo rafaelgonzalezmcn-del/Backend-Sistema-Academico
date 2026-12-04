@@ -300,6 +300,45 @@ class CourseClosureService
         return Curso::where('subject_id', $subjectId)->where('section_id', $sectionId)->first();
     }
 
+    /**
+     * Lo que conviene revisar antes de cerrar un curso:
+     * - tareas cuya fecha límite todavía no llega (los estudiantes aún podrían entregar)
+     * - estudiantes sin ninguna nota en el curso
+     *
+     * Antes el curso se cerraba sin ningún aviso, aunque hubiera tareas abiertas.
+     */
+    public function advertenciasCierre(Curso $curso): array
+    {
+        $tareasAbiertas = \App\Models\Tarea::whereHas('modulo', fn ($q) => $q->where('curso_id', $curso->id))
+            ->where('fecha_limite', '>', now())
+            ->orderBy('fecha_limite')
+            ->get(['id', 'titulo', 'fecha_limite'])
+            ->map(fn ($t) => [
+                'id' => $t->id,
+                'titulo' => $t->titulo,
+                'fecha_limite' => $t->fecha_limite?->toIso8601String(),
+            ])->values()->all();
+
+        $conNota = Entrega::whereNotNull('nota')
+            ->whereHas('tarea.modulo', fn ($q) => $q->where('curso_id', $curso->id))
+            ->distinct()
+            ->pluck('estudiante_id');
+
+        $sinNotas = \App\Support\AccesoCurso::estudiantes($curso)
+            ->whereNotIn('id', $conNota)
+            ->orderBy('last_name')
+            ->get(['id', 'first_name', 'last_name'])
+            ->map(fn ($u) => [
+                'id' => $u->id,
+                'nombre' => trim($u->first_name . ' ' . $u->last_name),
+            ])->values()->all();
+
+        return [
+            'tareas_abiertas' => $tareasAbiertas,
+            'estudiantes_sin_notas' => $sinNotas,
+        ];
+    }
+
     /** Curso de la materia en la sección donde está hoy el estudiante. */
     private function cursoActualDelEstudiante(int $studentId, int $subjectId): ?Curso
     {

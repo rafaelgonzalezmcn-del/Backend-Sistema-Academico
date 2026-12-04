@@ -54,7 +54,7 @@ class SectionController extends Controller
             ], 201);
         } catch (\Exception $e) {
             return response()->json([
-                'message' => $e->getMessage()
+                'message' => \App\Support\MensajeError::seguro($e, 'No se pudo guardar la sección.')
             ], 422);
         }
     }
@@ -97,7 +97,7 @@ class SectionController extends Controller
             ]);
         } catch (\Exception $e) {
             return response()->json([
-                'message' => $e->getMessage()
+                'message' => \App\Support\MensajeError::seguro($e, 'No se pudo guardar la sección.')
             ], 422);
         }
     }

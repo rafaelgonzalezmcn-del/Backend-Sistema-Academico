@@ -23,8 +23,12 @@ class SchoolYearFactory extends Factory
         $uniqueSuffix = fake()->unique()->numerify('###');
         return [
             'name' => "Año Lectivo {$year}-{$uniqueSuffix}",
-            'start_date' => now()->startOfYear(),
-            'end_date' => now()->endOfYear(),
+            // Año en curso como uno real (unos meses atrás y varios por delante).
+            // Con fin el 31 de diciembre, las pruebas que crean tareas a una semana
+            // fallarían en la última semana del año: la fecha límite no puede pasar
+            // del fin del año lectivo.
+            'start_date' => now()->subMonths(3)->startOfDay(),
+            'end_date' => now()->addMonths(9)->endOfDay(),
             'active' => false,
             'grade_order' => fake()->randomElement([1, 2, 3, null]),
         ];

@@ -21,6 +21,7 @@ class EntregaResource extends JsonResource
             'archivo' => $this->archivo,
             'archivo_url' => $this->archivo_url ?? \App\Support\ArchivoPrivado::url($this->archivo),
             'fecha_entrega' => $this->fecha_entrega?->toIso8601String(),
+            'minutos_retraso' => ($this->archivo && $this->tarea) ? $this->tarea->minutosDeRetraso($this->fecha_entrega) : 0,
             'nota' => $this->nota,
             'observaciones' => $this->observaciones,
             'created_at' => $this->created_at?->toIso8601String(),

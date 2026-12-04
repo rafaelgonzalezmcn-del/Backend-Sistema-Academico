@@ -96,6 +96,8 @@ class ModuloController extends Controller
                 ->where('teacher_id', $user->id)
                 ->with(['section:id,name,grade_id', 'section.grade:id,name'])
                 ->get()
+                // Un curso cuya sección fue eliminada no se ofrece (antes rompía el aula con error 500)
+                ->filter(fn ($c) => $c->section !== null)
                 ->map(fn ($c) => [
                     'id' => $c->section->id,
                     'name' => $c->section->name,

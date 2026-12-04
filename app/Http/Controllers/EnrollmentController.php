@@ -25,19 +25,35 @@ class EnrollmentController extends Controller
 
         $all = $request->all();
 
+        // Quitar etiquetas HTML de los nombres (igual que al crear usuarios)
+        foreach (['first_name', 'last_name'] as $campo) {
+            if (isset($all[$campo]) && is_string($all[$campo])) {
+                $all[$campo] = trim(strip_tags($all[$campo]));
+            }
+        }
+        if (isset($all['email']) && is_string($all['email'])) {
+            $all['email'] = strtolower(trim($all['email']));
+        }
+        if (isset($all['identification_number']) && is_string($all['identification_number']) && $all['identification_number'] !== '') {
+            $all['identification_number'] = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $all['identification_number']));
+        }
+
         $isNew = filled($all['first_name'] ?? null);
 
         if ($isNew) {
             $rules = [
                 'first_name' => 'required|string|max:255',
-                'email' => 'required|email|max:255',
-                'password' => 'required|min:8|string',
+                'email' => 'required|email|max:255|unique:users,email',
+                'password' => ['required', 'string', \App\Support\ReglasUsuario::password()],
+                'identification_number' => ['nullable', 'unique:users,identification_number', new \App\Rules\Identificacion()],
                 'section_id' => 'required|exists:sections,id',
             ];
             $messages = [
                 'first_name.required' => 'El nombre del estudiante es requerido',
                 'email.required' => 'El correo electrónico es requerido',
                 'password.required' => 'La contraseña es requerida',
+                'email.unique' => 'Ya existe un usuario con este correo',
+                'identification_number.unique' => 'Ya existe un usuario con esta identificación',
                 'section_id.required' => 'Debe seleccionar una sección',
                 'section_id.exists' => 'La sección seleccionada no existe',
             ];
@@ -89,7 +105,7 @@ class EnrollmentController extends Controller
 
         } catch (\Exception $e) {
             return response()->json([
-                'message' => $e->getMessage(),
+                'message' => \App\Support\MensajeError::seguro($e, 'No se pudo completar la matrícula.'),
             ], 409);
         }
     }

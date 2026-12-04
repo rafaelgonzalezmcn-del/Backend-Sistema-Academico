@@ -197,6 +197,20 @@ class SubjectController extends Controller
             ], 422);
         }
 
+        // Antes de cerrar, avisar si quedan tareas abiertas o estudiantes sin
+        // notas. El cierre solo continúa si quien cierra lo confirma
+        // (confirmar: true). Si el curso ya está cerrado se deja seguir para
+        // que el servicio responda "ya fue cerrado".
+        if ($curso && !$curso->estaCerrado() && !$request->boolean('confirmar')) {
+            $advertencias = $this->courseClosureService->advertenciasCierre($curso);
+            if ($advertencias['tareas_abiertas'] || $advertencias['estudiantes_sin_notas']) {
+                return response()->json([
+                    'message' => 'Antes de cerrar revisa lo siguiente. Si cierras igual, las notas quedarán oficiales así.',
+                    'data' => array_merge(['requiere_confirmacion' => true], $advertencias),
+                ], 409);
+            }
+        }
+
         // Obtener opciones
         $observations = $request->input('observations');
         $options = $observations ? ['observations' => $observations] : [];
@@ -426,6 +440,15 @@ class SubjectController extends Controller
             if ($teachesThisStudent) {
                 $canViewGrades = true;
             }
+        }
+
+        // El historial (materias con "aprobado"/"reprobado") es privado.
+        // Antes, a quien no podía ver las notas se le devolvía igual la lista
+        // de materias con su estado: un estudiante veía si su compañero reprobó.
+        if (!$canViewGrades) {
+            return response()->json([
+                'message' => 'No tienes permiso para ver el historial académico de este estudiante',
+            ], 403);
         }
 
         $courses = $this->courseClosureService->getStudentHistory($student->id);

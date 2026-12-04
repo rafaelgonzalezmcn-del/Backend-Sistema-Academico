@@ -57,5 +57,19 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(Section::class, SectionPolicy::class);
         Gate::policy(SchoolYear::class, SchoolYearPolicy::class);
         Gate::policy(Grade::class, GradePolicy::class);
+
+        // Límite de intentos de inicio de sesión.
+        // Antes era 10 por minuto POR IP: en un colegio todos salen a internet
+        // con la misma IP, así que un intruso probando contraseñas bloqueaba
+        // el ingreso de todos. Ahora el límite principal es por correo + IP
+        // (5 por minuto) y queda uno amplio por IP (60) contra ataques masivos.
+        \Illuminate\Support\Facades\RateLimiter::for('login', function (\Illuminate\Http\Request $request) {
+            $correo = strtolower(trim((string) $request->input('email')));
+
+            return [
+                \Illuminate\Cache\RateLimiting\Limit::perMinute(5)->by('login:' . $correo . '|' . $request->ip()),
+                \Illuminate\Cache\RateLimiting\Limit::perMinute(60)->by('login-ip:' . $request->ip()),
+            ];
+        });
     }
 }

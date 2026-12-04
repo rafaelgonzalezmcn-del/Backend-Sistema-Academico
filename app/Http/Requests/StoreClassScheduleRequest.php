@@ -2,11 +2,19 @@
 
 namespace App\Http\Requests;
 
+use App\Http\Requests\Concerns\NormalizaHoras;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 class StoreClassScheduleRequest extends FormRequest
 {
+    use NormalizaHoras;
+
+    protected function prepareForValidation(): void
+    {
+        $this->normalizarHoras();
+    }
+
     public function authorize(): bool
     {
         return true;
@@ -21,8 +29,8 @@ class StoreClassScheduleRequest extends FormRequest
             'subject_id' => 'required|exists:subjects,id',
             'section_id' => 'required|exists:sections,id',
             'day' => ['required', 'string', Rule::in($validDays)],
-            'start_time' => 'required',
-            'end_time' => 'required',
+            'start_time' => ['required', 'regex:' . self::PATRON_HORA],
+            'end_time' => ['required', 'regex:' . self::PATRON_HORA, 'after:start_time'],
             // school_year_id fue eliminado - se deriva automáticamente desde section
         ];
     }
@@ -40,6 +48,9 @@ class StoreClassScheduleRequest extends FormRequest
             'day.in' => 'El día no es válido',
             'start_time.required' => 'La hora de inicio es requerida',
             'end_time.required' => 'La hora de fin es requerida',
+            'start_time.regex' => 'La hora de inicio debe tener el formato HH:MM (por ejemplo 07:30)',
+            'end_time.regex' => 'La hora de fin debe tener el formato HH:MM (por ejemplo 08:15)',
+            'end_time.after' => 'La hora de fin debe ser posterior a la hora de inicio',
         ];
     }
 }

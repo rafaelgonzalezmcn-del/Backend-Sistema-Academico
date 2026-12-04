@@ -2,11 +2,14 @@
 
 namespace App\Http\Requests;
 
+use App\Http\Requests\Concerns\LimpiaNombres;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 class UpdateUserRequest extends FormRequest
 {
+    use LimpiaNombres;
+
     public function authorize(): bool
     {
         return true;
@@ -14,6 +17,10 @@ class UpdateUserRequest extends FormRequest
 
     public function prepareForValidation()
     {
+        $this->limpiarNombres();
+        $this->normalizarCorreo();
+        $this->normalizarIdentificacion();
+
         // Convertir strings vacíos a null
         if (empty($this->role_id) && $this->role_id !== null) {
             $this->merge(['role_id' => null]);
@@ -40,13 +47,14 @@ class UpdateUserRequest extends FormRequest
             ],
             'identification_number' => [
                 'nullable',
-                Rule::unique('users')->ignore($userId)
+                Rule::unique('users')->ignore($userId),
+                new \App\Rules\Identificacion($this->route('user')?->identification_number),
             ],
             'phone' => 'nullable|string|max:20',
             'role_id' => 'sometimes|exists:roles,id',
             'section_id' => 'nullable|exists:sections,id',
             'activo' => 'sometimes|boolean',
-            'password' => 'sometimes|nullable|string|min:8'
+            'password' => ['sometimes', 'nullable', 'string', \App\Support\ReglasUsuario::password()]
         ];
     }
 

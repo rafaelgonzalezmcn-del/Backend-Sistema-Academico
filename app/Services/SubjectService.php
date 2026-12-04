@@ -422,6 +422,17 @@ class SubjectService
      */
     public function delete(Subject $subject): void
     {
+        // Antes se intentaba borrar igual y la base de datos lo rechazaba
+        // (llave foránea), devolviendo un error 500 con la consulta SQL.
+        // Se cuentan también los horarios eliminados: siguen referenciando la materia.
+        $tieneHorarios = \App\Models\ClassSchedule::withTrashed()->where('subject_id', $subject->id)->exists();
+        $tieneCursos = \App\Models\Curso::where('subject_id', $subject->id)->exists();
+        if ($tieneHorarios || $tieneCursos) {
+            throw new \App\Exceptions\ReglaNegocioException(
+                'No se puede eliminar una materia que tiene horarios o cursos registrados'
+            );
+        }
+
         $subject->delete();
 
         $this->logActivity($this->logEvent('materia', 'deleted'), $subject, null, true);

@@ -109,7 +109,7 @@ describe('Contenido', function () {
 
     test('curso cerrado: usa las notas oficiales aunque después cambien las entregas', function () {
         Sanctum::actingAs($this->e->profesor);
-        $this->postJson("/api/subjects/{$this->e->materia->id}/sections/{$this->e->seccionA->id}/close")->assertOk();
+        $this->postJson("/api/subjects/{$this->e->materia->id}/sections/{$this->e->seccionA->id}/close", ['confirmar' => true])->assertOk();
 
         // Cambio posterior al cierre: no debe alterar el acta oficial
         Entrega::where('estudiante_id', $this->e->companero->id)->update(['nota' => 10]);

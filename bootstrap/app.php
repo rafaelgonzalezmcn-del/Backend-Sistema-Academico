@@ -51,6 +51,33 @@ return Application::configure(basePath: dirname(__DIR__))
                 return response()->json(['message' => 'No autorizado'], 403);
             }
         });
+
+        // Errores de base de datos no controlados: nunca se envía al usuario la
+        // consulta SQL, el nombre de la base ni el servidor (antes salían en
+        // la respuesta, también con datos como hashes de contraseñas).
+        // El detalle completo queda en storage/logs/laravel.log.
+        $exceptions->render(function (\Illuminate\Database\QueryException $e, \Illuminate\Http\Request $request) {
+            if ($request->is('api/*')) {
+                \Illuminate\Support\Facades\Log::error('Error de base de datos: ' . $e->getMessage());
+                return response()->json([
+                    'message' => 'No se pudo completar la operación por un error interno. Intenta de nuevo o contacta al administrador.',
+                ], 500);
+            }
+        });
+
+        // Laravel convierte AuthorizationException en AccessDeniedHttpException
+        // ANTES de llamar a estos callbacks, por eso el de arriba nunca se ejecutaba
+        // y las políticas respondían en inglés ("This action is unauthorized.").
+        // Se conserva el mensaje cuando la política ya da uno propio en español.
+        $exceptions->render(function (\Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException $e, \Illuminate\Http\Request $request) {
+            if ($request->is('api/*')) {
+                $mensaje = $e->getMessage();
+                if ($mensaje === '' || $mensaje === 'This action is unauthorized.') {
+                    $mensaje = 'No tienes permiso para realizar esta acción';
+                }
+                return response()->json(['message' => $mensaje], 403);
+            }
+        });
         
         // 404: Laravel convierte ModelNotFoundException (ID inexistente en la ruta)
         // en NotFoundHttpException ANTES de llegar aquí, por eso se captura esta.

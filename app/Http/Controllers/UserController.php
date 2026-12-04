@@ -413,6 +413,17 @@ class UserController extends Controller
             return response()->json(['message' => 'No puedes desactivar tu propia cuenta'], 422);
         }
 
+        // Tampoco puede cambiarse su propio rol. Antes sí podía: si era el único
+        // administrador activo, el sistema quedaba sin ningún admin y solo se
+        // podía arreglar entrando directamente a la base de datos.
+        // (Como quien edita siempre sigue siendo admin, con esta regla y la
+        // anterior nunca se queda el sistema sin administrador.)
+        if ($user->id === $request->user()->id
+            && $request->filled('role_id')
+            && (int) $request->input('role_id') !== (int) $user->role_id) {
+            return response()->json(['message' => 'No puedes cambiar tu propio rol. Pide a otro administrador que lo haga.'], 422);
+        }
+
         $user = $this->userService->update($user, $request->validated());
 
         return response()->json([
@@ -456,7 +467,7 @@ class UserController extends Controller
 
         } catch (\Exception $e) {
             // Verificar si es la excepción especial con datos de la sección actual
-            $message = $e->getMessage();
+            $message = \App\Support\MensajeError::seguro($e, 'No se pudo asignar la sección.');
             $data = @json_decode($message, true);
             
             if ($data && isset($data['current_section'])) {
@@ -466,7 +477,7 @@ class UserController extends Controller
                 ]);
             }
             
-            return response()->json(['message' => $e->getMessage()], 409);
+            return response()->json(['message' => \App\Support\MensajeError::seguro($e, 'No se pudo asignar la sección.')], 409);
         }
     }
 
@@ -624,7 +635,9 @@ class UserController extends Controller
                     continue;
                 }
 
-                $user->update(['section_id' => $sectionId]);
+                // Mismas reglas que la asignación individual: cupo, grado y año lectivo.
+                // Antes se actualizaba directo y la asignación masiva ignoraba el cupo.
+                $this->userService->assignSection($user, $sectionId, true);
                 $success++;
 
             } catch (\Exception $e) {
@@ -632,7 +645,7 @@ class UserController extends Controller
                 $errors[] = [
                     'user_id' => $userId,
                     'user_name' => $user ? trim($user->first_name . ' ' . $user->last_name) : 'Desconocido',
-                    'reason' => $e->getMessage(),
+                    'reason' => \App\Support\MensajeError::seguro($e, 'Error interno al procesar este usuario.'),
                 ];
             }
         }
@@ -732,7 +745,7 @@ class UserController extends Controller
                 $errors[] = [
                     'user_id' => $userId,
                     'user_name' => $user ? trim($user->first_name . ' ' . $user->last_name) : 'Desconocido',
-                    'reason' => $e->getMessage(),
+                    'reason' => \App\Support\MensajeError::seguro($e, 'Error interno al procesar este usuario.'),
                 ];
             }
         }

@@ -99,7 +99,7 @@ test('cerrar el curso por API guarda la nota ponderada en el historial', functio
     ($this->nota)($this->e->estudiante, $this->pExamenes, 100, 50);
 
     Sanctum::actingAs($this->e->profesor);
-    $this->postJson("/api/subjects/{$this->e->materia->id}/sections/{$this->e->seccionA->id}/close")->assertOk();
+    $this->postJson("/api/subjects/{$this->e->materia->id}/sections/{$this->e->seccionA->id}/close", ['confirmar' => true])->assertOk();
 
     $registro = StudentCourse::where('student_id', $this->e->estudiante->id)->first();
     expect((float) $registro->total_score_obtained)->toEqual(7.0)

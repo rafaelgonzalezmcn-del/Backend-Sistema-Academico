@@ -2,14 +2,23 @@
 
 namespace App\Http\Requests;
 
+use App\Http\Requests\Concerns\LimpiaNombres;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 class UpdateProfileRequest extends FormRequest
 {
+    use LimpiaNombres;
+
     public function authorize(): bool
     {
         return true; // El controller ya verifica que es el usuario autenticado
+    }
+
+    protected function prepareForValidation(): void
+    {
+        $this->limpiarNombres();
+        $this->normalizarCorreo();
     }
 
     public function rules(): array
@@ -26,7 +35,7 @@ class UpdateProfileRequest extends FormRequest
             ],
             'phone' => 'nullable|string|max:20',
             'current_password' => 'nullable|string|min:8',
-            'new_password' => 'nullable|string|min:8|confirmed'
+            'new_password' => ['nullable', 'string', 'confirmed', \App\Support\ReglasUsuario::password()]
         ];
     }
 

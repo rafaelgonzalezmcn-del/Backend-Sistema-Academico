@@ -50,10 +50,15 @@ class SchoolYearService
     public function create(array $data): SchoolYear
     {
         return DB::transaction(function () use ($data) {
-            // Si se crea como activo, desactivar los demás
+            // Un año nuevo solo nace activo si no hay otro activo (por ejemplo,
+            // el primer año del sistema). Antes, crear 2027-2028 "activo"
+            // desactivaba sin aviso el año en curso y profesores y estudiantes
+            // perdían todas sus materias. Para cambiar de año se usa "Activar".
+            if (!empty($data['active']) && SchoolYear::where('active', true)->exists()) {
+                $data['active'] = false;
+            }
             if (!empty($data['active'])) {
-                SchoolYear::where('active', true)->update(['active' => false]);
-                Cache::forget(self::CACHE_KEY_ACTIVE); // Limpiar cache
+                Cache::forget(self::CACHE_KEY_ACTIVE);
             }
 
             $schoolYear = SchoolYear::create($data);
@@ -80,13 +85,10 @@ class SchoolYearService
     public function update(SchoolYear $schoolYear, array $data): SchoolYear
     {
         return DB::transaction(function () use ($schoolYear, $data) {
-            // Si se activa este año, desactivar los demás
-            if (isset($data['active']) && $data['active']) {
-                SchoolYear::where('id', '!=', $schoolYear->id)
-                          ->where('active', true)
-                          ->update(['active' => false]);
-                Cache::forget(self::CACHE_KEY_ACTIVE); // Limpiar cache
-            }
+            // Editar un año no cambia cuál está activo: eso se hace solo con
+            // "Activar" (que avisa si quedan cursos sin cerrar). Antes, marcar
+            // la casilla "Activo" al editar desactivaba el año en curso sin aviso.
+            unset($data['active']);
 
             $schoolYear->update($data);
 
@@ -94,6 +96,24 @@ class SchoolYearService
 
             return $schoolYear;
         });
+    }
+
+    /**
+     * Cursos abiertos (sin cerrar) del año que está activo ahora.
+     * Se muestran como aviso antes de activar otro año.
+     */
+    public function cursosAbiertosDelAnioActivo(): array
+    {
+        $activo = SchoolYear::where('active', true)->first();
+        if (!$activo) {
+            return ['anio' => null, 'cursos_abiertos' => 0];
+        }
+
+        $abiertos = \App\Models\Curso::abiertos()
+            ->whereHas('section', fn ($q) => $q->where('school_year_id', $activo->id))
+            ->count();
+
+        return ['anio' => $activo->name, 'anio_id' => $activo->id, 'cursos_abiertos' => $abiertos];
     }
 
     /**

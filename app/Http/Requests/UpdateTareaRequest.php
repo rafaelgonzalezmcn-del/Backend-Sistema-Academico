@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Rules\FechaLimiteTarea;
 use Illuminate\Foundation\Http\FormRequest;
 
 class UpdateTareaRequest extends FormRequest
@@ -60,9 +61,10 @@ class UpdateTareaRequest extends FormRequest
         return [
             'titulo' => 'sometimes|required|string|max:255',
             'descripcion' => 'nullable|string|max:2000',
-            'fecha_limite' => 'sometimes|date',
+            'fecha_limite' => ['sometimes', 'date', new FechaLimiteTarea($moduloId ? (int) $moduloId : null, $tarea?->fecha_limite ? \Carbon\Carbon::parse($tarea->fecha_limite) : null)],
             'modulo_id' => 'nullable|integer|exists:modulos,id',
             'puntaje_maximo' => 'nullable|integer|min:1|max:1000',
+            'permite_entrega_tardia' => 'sometimes|boolean',
             
             // Validación de consistencia: parcial debe pertenecer al módulo
             'parcial_id' => [

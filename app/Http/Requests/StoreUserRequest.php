@@ -2,13 +2,23 @@
 
 namespace App\Http\Requests;
 
+use App\Http\Requests\Concerns\LimpiaNombres;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreUserRequest extends FormRequest
 {
+    use LimpiaNombres;
+
     public function authorize(): bool
     {
         return true;
+    }
+
+    protected function prepareForValidation(): void
+    {
+        $this->limpiarNombres();
+        $this->normalizarCorreo();
+        $this->normalizarIdentificacion();
     }
 
     public function rules(): array
@@ -17,8 +27,8 @@ class StoreUserRequest extends FormRequest
             'first_name' => 'required|string|max:255',
             'last_name' => 'nullable|string|max:255',
             'email' => 'required|email|unique:users,email',
-            'password' => 'required|min:8|string',
-            'identification_number' => 'nullable|unique:users,identification_number',
+            'password' => ['required', 'string', \App\Support\ReglasUsuario::password()],
+            'identification_number' => ['nullable', 'unique:users,identification_number', new \App\Rules\Identificacion()],
             'phone' => 'nullable|string|max:20',
             'role_id' => 'required|integer|exists:roles,id',
             'section_id' => 'nullable|integer|exists:sections,id',

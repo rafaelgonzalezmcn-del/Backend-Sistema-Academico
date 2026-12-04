@@ -64,7 +64,7 @@ class EnrollmentService
 
                 // Validar cédula duplicada (si se proporciona)
                 if (!empty($studentData['identification_number'])) {
-                    $normalizedId = preg_replace('/\D/', '', $studentData['identification_number']);
+                    $normalizedId = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $studentData['identification_number']));
                     $existing = User::where('identification_number', $normalizedId)->first();
                     if ($existing) {
                         throw new \Exception(
@@ -95,7 +95,7 @@ class EnrollmentService
                     'email' => $email,
                     'password' => Hash::make($studentData['password']),
                     'identification_number' => !empty($studentData['identification_number'])
-                        ? preg_replace('/\D/', '', $studentData['identification_number'])
+                        ? strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $studentData['identification_number']))
                         : null,
                     'phone' => $studentData['phone'] ?? null,
                     'role_id' => $studentRole->id,

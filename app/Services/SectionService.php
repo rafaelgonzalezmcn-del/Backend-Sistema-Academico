@@ -192,6 +192,41 @@ class SectionService
      */
     public function delete(Section $section): void
     {
+        // Una sección en uso no se puede eliminar. Antes se borraba aunque
+        // tuviera estudiantes y cursos con tareas y notas: los estudiantes
+        // quedaban apuntando a una sección inexistente, perdían sus materias,
+        // y el aula del profesor respondía error 500.
+        $pendientes = [];
+
+        $estudiantes = $section->students()->count();
+        if ($estudiantes > 0) {
+            $pendientes[] = "{$estudiantes} estudiante(s)";
+        }
+
+        $horarios = $section->classSchedules()->count();
+        if ($horarios > 0) {
+            $pendientes[] = "{$horarios} horario(s)";
+        }
+
+        $cursosConModulos = $section->cursos()->whereHas('modulos')->count();
+        if ($cursosConModulos > 0) {
+            $pendientes[] = "{$cursosConModulos} curso(s) con módulos";
+        }
+
+        // Historial académico (notas finales) de esta sección
+        if (\App\Models\StudentCourse::where('section_id', $section->id)->exists()) {
+            $pendientes[] = 'notas registradas en el historial académico';
+        }
+
+        if ($pendientes) {
+            throw new \App\Exceptions\ReglaNegocioException(
+                "No se puede eliminar la sección '{$section->name}' porque tiene "
+                . implode(', ', $pendientes)
+                . '. Primero mueve a los estudiantes y elimina sus horarios. '
+                . 'Las secciones con notas registradas se conservan como historial.'
+            );
+        }
+
         $section->delete();
 
         $this->logActivity($this->logEvent('section', 'deleted'), $section, null, true);

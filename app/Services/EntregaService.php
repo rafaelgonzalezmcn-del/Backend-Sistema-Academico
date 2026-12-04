@@ -138,7 +138,7 @@ class EntregaService
             : collect();
 
         // Crear lista completa de estudiantes con su estado de entrega
-        $estudiantesConEstado = $estudiantes->map(function($estudiante) use ($entregas) {
+        $estudiantesConEstado = $estudiantes->map(function($estudiante) use ($entregas, $tarea) {
             $entrega = $entregas->firstWhere('estudiante_id', $estudiante->id);
             return [
                 'estudiante' => $estudiante,
@@ -148,7 +148,11 @@ class EntregaService
                     'archivo_url' => ArchivoPrivado::url($entrega->archivo),
                     'fecha_entrega' => $entrega->fecha_entrega,
                     'nota' => $entrega->nota,
-                    'observaciones' => $entrega->observaciones
+                    'observaciones' => $entrega->observaciones,
+                    // 0 = a tiempo. Una "entrega" sin archivo la crea el profesor
+                    // al calificar directamente: no cuenta como entrega tardía.
+                    'minutos_retraso' => ($entrega->archivo && $tarea instanceof \App\Models\Tarea)
+                        ? $tarea->minutosDeRetraso($entrega->fecha_entrega) : 0,
                 ] : null,
                 'ha_entregado' => $entrega !== null
             ];
@@ -280,6 +284,14 @@ class EntregaService
     public function createOrUpdateEntrega(Tarea $tarea, User $estudiante, array $data): Entrega
     {
         try {
+            // Después de la fecha límite solo se aceptan entregas si el profesor
+            // marcó la tarea como "acepta entregas tardías"
+            if (!$tarea->aceptaEntregas()) {
+                throw new \DomainException(
+                    'La fecha límite de esta tarea ya pasó y el profesor no acepta entregas tardías.'
+                );
+            }
+
             return DB::transaction(function () use ($tarea, $estudiante, $data) {
                 // Verificar si ya existe una entrega para esta tarea y estudiante
                 $entregaExistente = Entrega::where('tarea_id', $tarea->id)

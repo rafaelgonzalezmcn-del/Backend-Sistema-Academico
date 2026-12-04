@@ -89,7 +89,7 @@ class GradeService
     {
         // Verificar si hay secciones asociadas
         if ($grade->sections()->count() > 0) {
-            throw new \Exception('No se puede eliminar un grado que tiene secciones asociadas');
+            throw new \App\Exceptions\ReglaNegocioException('No se puede eliminar un grado que tiene secciones asociadas');
         }
         
         // Eliminación permanente (hard delete)

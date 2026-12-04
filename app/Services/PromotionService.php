@@ -69,10 +69,10 @@ class PromotionService
         }
 
         // 4. Obtener materias del grado actual (vía class_schedules del año activo)
-        $subjectIds = $this->getGradeSubjectIds($currentGrade->id, $activeYear->id);
+        $subjectIds = $this->getSectionSubjectIds($student->section_id);
 
         if ($subjectIds->isEmpty()) {
-            return $this->errorResponse('No hay materias asignadas al grado actual en este año lectivo');
+            return $this->errorResponse('No hay materias asignadas a la sección del estudiante en este año lectivo');
         }
 
         // F10-H1: Filtrar cursos SOLO del año lectivo activo
@@ -147,6 +147,25 @@ class PromotionService
                             ? trim($course->profesor->first_name . ' ' . $course->profesor->last_name)
                             : 'N/A',
                     ];
+                } elseif ($course->status === 'concluido' && $course->final_grade === null) {
+                    // Curso cerrado sin ninguna nota para este estudiante.
+                    // Antes caía en el "else" de abajo y contaba como APROBADO:
+                    // un estudiante que no entregó nada podía ser promovido.
+                    // Ahora bloquea la promoción hasta que se resuelva (el admin
+                    // reabre el curso y el profesor califica, aunque sea con 0).
+                    $pending++;
+                    $details[] = [
+                        'subject' => $subjectName,
+                        'subject_id' => $subjectId,
+                        'status' => 'sin_calificacion',
+                        'grade' => null,
+                        'school_year' => $course->schoolYear?->name,
+                        'section' => $course->section?->name,
+                        'profesor' => $course->profesor
+                            ? trim($course->profesor->first_name . ' ' . $course->profesor->last_name)
+                            : 'N/A',
+                        'closed_at' => $course->closed_at?->format('Y-m-d'),
+                    ];
                 } elseif ($course->status === 'reprobado') {
                     $failed++;
                     if ($course->final_grade !== null) {
@@ -208,16 +227,16 @@ class PromotionService
     }
 
     /**
-     * Obtener IDs de materias asignadas al grado en el año lectivo.
-     * Usa class_schedules para determinar qué materias se dictan en ese grado.
-     * F10-H1: Filtra estrictamente por school_year_id.
+     * Materias que el estudiante debe aprobar: las que se dictan en SU sección.
+     *
+     * Antes se tomaban las de todo el grado: si la sección C no tenía
+     * Matemática pero la B sí, a los estudiantes de C se les exigía Matemática
+     * ("pendiente") y nunca podían ser promovidos.
+     * La sección ya pertenece a un año lectivo, así que el filtro por año se mantiene.
      */
-    private function getGradeSubjectIds(int $gradeId, int $schoolYearId): Collection
+    private function getSectionSubjectIds(int $sectionId): Collection
     {
-        return \App\Models\ClassSchedule::whereHas('section', function ($q) use ($gradeId, $schoolYearId) {
-                $q->where('grade_id', $gradeId)
-                  ->where('school_year_id', $schoolYearId);
-            })
+        return \App\Models\ClassSchedule::where('section_id', $sectionId)
             ->distinct()
             ->pluck('subject_id');
     }
@@ -271,8 +290,10 @@ class PromotionService
             $message = "El estudiante tiene {$evaluation['failed']} materia(s) reprobada(s): {$failedSubjects}";
         } elseif ($evaluation['pending'] > 0) {
             $pendingSubjects = collect($evaluation['details'])
-                ->where('status', 'pendiente')
-                ->pluck('subject')
+                ->whereIn('status', ['pendiente', 'sin_calificacion'])
+                ->map(fn ($d) => $d['status'] === 'sin_calificacion'
+                    ? $d['subject'] . ' (cerrada sin calificación)'
+                    : $d['subject'])
                 ->join(', ');
             $message = "El estudiante tiene {$evaluation['pending']} materia(s) pendiente(s): {$pendingSubjects}";
         }

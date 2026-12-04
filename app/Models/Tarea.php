@@ -19,13 +19,15 @@ class Tarea extends Model
         'archivo_nombre',
         'archivo_tamano',
         'puntaje_maximo',
+        'permite_entrega_tardia',
         'parcial_id',
         'parametro_id',
         'deleted_at'
     ];
 
     protected $casts = [
-        'fecha_limite' => 'datetime'
+        'fecha_limite' => 'datetime',
+        'permite_entrega_tardia' => 'boolean',
     ];
 
     /**
@@ -70,6 +72,36 @@ class Tarea extends Model
         }
 
         return now()->greaterThan($this->fecha_limite) ? 'vencida' : 'pendiente';
+    }
+
+    /**
+     * ¿Se puede entregar en este momento?
+     * Antes de la fecha límite siempre; después, solo si el profesor lo permitió.
+     */
+    public function aceptaEntregas(): bool
+    {
+        if (!$this->fecha_limite || now()->lessThanOrEqualTo($this->fecha_limite)) {
+            return true;
+        }
+
+        return (bool) $this->permite_entrega_tardia;
+    }
+
+    /**
+     * Minutos de retraso de una entrega hecha en $fechaEntrega (0 si fue a tiempo).
+     */
+    public function minutosDeRetraso($fechaEntrega): int
+    {
+        if (!$this->fecha_limite || !$fechaEntrega) {
+            return 0;
+        }
+
+        $entrega = \Carbon\Carbon::parse($fechaEntrega);
+
+        // Se redondea hacia arriba: 20 segundos tarde cuenta como 1 minuto de retraso
+        return $entrega->greaterThan($this->fecha_limite)
+            ? max(1, (int) ceil($this->fecha_limite->diffInSeconds($entrega) / 60))
+            : 0;
     }
 
     /**

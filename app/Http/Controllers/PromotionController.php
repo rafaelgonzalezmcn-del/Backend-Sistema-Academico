@@ -89,7 +89,7 @@ class PromotionController extends Controller
         } catch (ValidationException $e) {
             throw $e;
         } catch (\Exception $e) {
-            return response()->json(['message' => $e->getMessage()], 422);
+            return response()->json(['message' => \App\Support\MensajeError::seguro($e, 'No se pudo completar la promoción.')], 422);
         }
     }
 
@@ -121,7 +121,7 @@ class PromotionController extends Controller
                 'message' => "Promoción masiva completada: {$result['promoted']} promovidos, {$result['skipped']} saltados",
             ]);
         } catch (\Exception $e) {
-            return response()->json(['message' => $e->getMessage()], 422);
+            return response()->json(['message' => \App\Support\MensajeError::seguro($e, 'No se pudo completar la promoción.')], 422);
         }
     }
 }

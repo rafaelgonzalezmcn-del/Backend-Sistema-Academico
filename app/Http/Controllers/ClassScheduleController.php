@@ -119,7 +119,7 @@ class ClassScheduleController extends Controller
 
         } catch (\Exception $e) {
             Log::error('Error guardando horario: ' . $e->getMessage());
-            return response()->json(['message' => $e->getMessage()], 422);
+            return response()->json(['message' => \App\Support\MensajeError::seguro($e, 'No se pudo guardar el horario. Revisa los datos e intenta de nuevo.')], 422);
         }
     }
 
@@ -154,7 +154,7 @@ class ClassScheduleController extends Controller
 
         } catch (\Exception $e) {
             Log::error('Error actualizando horario: ' . $e->getMessage());
-            return response()->json(['message' => $e->getMessage()], 422);
+            return response()->json(['message' => \App\Support\MensajeError::seguro($e, 'No se pudo guardar el horario. Revisa los datos e intenta de nuevo.')], 422);
         }
     }
 
@@ -231,7 +231,7 @@ class ClassScheduleController extends Controller
 
         } catch (\Exception $e) {
             Log::error('Error consultando my-schedule: ' . $e->getMessage());
-            return response()->json(['message' => $e->getMessage()], 400);
+            return response()->json(['message' => \App\Support\MensajeError::seguro($e, 'No se pudo consultar el horario.')], 400);
         }
     }
 }

@@ -84,7 +84,7 @@ class CursoController extends Controller
             $curso = $this->horarios->cambiarProfesorDelCurso($curso, (int) $datos['teacher_id']);
         } catch (\Exception $e) {
             // Mensajes de negocio: no es profesor, o choque de horario
-            return $this->error($e->getMessage(), 422);
+            return $this->error(\App\Support\MensajeError::seguro($e, 'No se pudo cambiar el profesor del curso.'), 422);
         }
 
         return $this->success([

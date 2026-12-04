@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Rules\FechaLimiteTarea;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreTareaRequest extends FormRequest
@@ -17,9 +18,10 @@ class StoreTareaRequest extends FormRequest
             // F4-T4: Sanitización XSS se hace en el Service
             'titulo' => 'required|string|max:255',
             'descripcion' => 'nullable|string|max:2000',
-            'fecha_limite' => 'required|date',
+            'fecha_limite' => ['required', 'date', new FechaLimiteTarea($this->integer('modulo_id') ?: null)],
             'modulo_id' => 'required|integer|exists:modulos,id',
             'puntaje_maximo' => 'nullable|integer|min:1|max:1000',
+            'permite_entrega_tardia' => 'sometimes|boolean',
             
             // Validación de consistencia: parcial debe pertenece al módulo
             'parcial_id' => [

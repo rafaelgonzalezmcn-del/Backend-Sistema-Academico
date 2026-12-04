@@ -50,7 +50,7 @@ beforeEach(function () {
 function cerrarCursoComoProfesor($test): void
 {
     Sanctum::actingAs($test->e->profesor);
-    $test->postJson($test->urlCierre)->assertOk();
+    $test->postJson($test->urlCierre, ['confirmar' => true])->assertOk();
 }
 
 /** Comprueba que la respuesta es el aviso de "curso cerrado". */
@@ -84,7 +84,7 @@ describe('Cerrar el curso', function () {
 
         $this->getJson($url)->assertOk()->assertJsonPath('data.is_closed', false);
 
-        $this->postJson($this->urlCierre)->assertOk();
+        $this->postJson($this->urlCierre, ['confirmar' => true])->assertOk();
 
         $this->getJson($url)->assertOk()
             ->assertJsonPath('data.is_closed', true)
@@ -175,8 +175,8 @@ describe('Un curso cerrado es de solo lectura', function () {
     test('el administrador también debe reabrir el curso antes de cambiar algo', function () {
         Sanctum::actingAs($this->e->admin);
 
-        // (editar tareas es una ruta solo de profesores; el admin usa estas)
-        esCursoCerrado($this->putJson("/api/modulos/{$this->e->modulo->id}", ['nombre' => 'Otro nombre']));
+        // El contenido del curso (módulos, materiales, tareas) es solo del profesor;
+        // el admin supervisa. Calificar sí lo puede hacer, pero no en un curso cerrado.
         esCursoCerrado($this->putJson("/api/entregas/calificar/{$this->entrega->id}", ['nota' => 10]));
     });
 });
@@ -208,7 +208,7 @@ describe('Reabrir un curso', function () {
         // El profesor corrige la nota y vuelve a cerrar
         Sanctum::actingAs($this->e->profesor);
         $this->putJson("/api/entregas/calificar/{$this->entrega->id}", ['nota' => 10])->assertOk();
-        $this->postJson($this->urlCierre)->assertOk();
+        $this->postJson($this->urlCierre, ['confirmar' => true])->assertOk();
 
         $registro = StudentCourse::where('student_id', $this->e->estudiante->id)->get();
         expect($registro)->toHaveCount(1)
@@ -265,7 +265,7 @@ describe('Cierre de un solo estudiante', function () {
         $antes = StudentCourse::where('student_id', $this->e->estudiante->id)->first();
 
         // El cierre del curso completo funciona y respeta al ya cerrado
-        $this->postJson($this->urlCierre)
+        $this->postJson($this->urlCierre, ['confirmar' => true])
             ->assertOk()
             ->assertJsonPath('data.processed_students', 1);
 

@@ -87,8 +87,8 @@ describe('Subir entrega', function () {
         Storage::disk('local')->assertExists($entrega->archivo);
     });
 
-    test('una entrega fuera de plazo se acepta y queda registrada con su fecha real', function () {
-        $vencida = crearTarea($this->e, ['fecha_limite' => now()->subDay()]);
+    test('una entrega fuera de plazo se acepta (si el profesor lo permite) y queda registrada con su fecha real', function () {
+        $vencida = crearTarea($this->e, ['fecha_limite' => now()->subDay(), 'permite_entrega_tardia' => true]);
 
         subirEntrega($this, $this->e->estudiante, $vencida)->assertStatus(201);
 
@@ -193,7 +193,7 @@ describe('Eliminar entrega', function () {
     });
 
     test('NO se puede eliminar una entrega hecha después de la fecha límite', function () {
-        $vencida = crearTarea($this->e, ['fecha_limite' => now()->subDay()]);
+        $vencida = crearTarea($this->e, ['fecha_limite' => now()->subDay(), 'permite_entrega_tardia' => true]);
         subirEntrega($this, $this->e->estudiante, $vencida)->assertStatus(201);
 
         Sanctum::actingAs($this->e->estudiante);

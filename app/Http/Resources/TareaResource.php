@@ -29,6 +29,7 @@ class TareaResource extends JsonResource
                     'nota' => $entrega->nota,
                     'observaciones' => $entrega->observaciones,
                     'fecha_entrega' => $entrega->fecha_entrega?->toIso8601String(),
+                    'minutos_retraso' => $entrega->archivo ? $this->resource->minutosDeRetraso($entrega->fecha_entrega) : 0,
                     'ha_entregado' => true,
                     'archivo' => $entrega->archivo,
                 ];
@@ -48,6 +49,8 @@ class TareaResource extends JsonResource
             'parcial_id' => $this->parcial_id,
             'parametro_id' => $this->parametro_id,
             'estado' => $this->estado ?? $this->getEstado(),
+            'permite_entrega_tardia' => (bool) $this->permite_entrega_tardia,
+            'acepta_entregas' => $this->resource->aceptaEntregas(),
             'created_at' => $this->created_at?->toIso8601String(),
             'updated_at' => $this->updated_at?->toIso8601String(),
             
