@@ -57,6 +57,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(Section::class, SectionPolicy::class);
         Gate::policy(SchoolYear::class, SchoolYearPolicy::class);
         Gate::policy(Grade::class, GradePolicy::class);
+        Gate::policy(\App\Models\Curso::class, \App\Policies\CursoPolicy::class);
 
         // Límite de intentos de inicio de sesión.
         // Antes era 10 por minuto POR IP: en un colegio todos salen a internet

@@ -119,48 +119,4 @@ class NotaService
         ];
     }
 
-    /**
-     * Obtener resumen de notas de todos los estudiantes de una materia
-     * 
-     * @param int $moduloId
-     * @return array
-     */
-    public function obtenerResumenNotas($moduloId)
-    {
-        $parcial = Parcial::where('modulo_id', $moduloId)->first();
-        
-        if (!$parcial) {
-            return ['error' => 'No hay parciales configurados'];
-        }
-
-        // Obtener estudiantes inscritos en la materia
-        $modulo = \App\Models\Modulo::find($moduloId);
-        $secciones = \App\Models\ClassSchedule::where('subject_id', $modulo->materia_id)
-            ->pluck('section_id')
-            ->unique();
-
-        $estudiantes = \App\Models\User::whereIn('section_id', $secciones)
-            ->whereHas('role', fn($q) => $q->where('name', 'estudiante'))
-            ->where('activo', true)
-            ->get();
-
-        $resumen = [];
-
-        foreach ($estudiantes as $estudiante) {
-            $notaParcial = $this->calcularNotaParcial($estudiante->id, $parcial);
-            $resumen[] = [
-                'estudiante' => [
-                    'id' => $estudiante->id,
-                    'nombre' => $estudiante->first_name . ' ' . $estudiante->last_name
-                ],
-                'nota' => $notaParcial['nota_final'] ?? 0,
-                'detalles' => $notaParcial['detalles'] ?? []
-            ];
-        }
-
-        // Ordenar por nota descendente
-        usort($resumen, fn($a, $b) => $b['nota'] <=> $a['nota']);
-
-        return $resumen;
-    }
 }

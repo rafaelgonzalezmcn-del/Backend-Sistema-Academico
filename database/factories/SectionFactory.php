@@ -24,7 +24,10 @@ class SectionFactory extends Factory
         return [
             'grade_id' => Grade::factory(),
             'school_year_id' => SchoolYear::factory(),
-            'name' => fake()->randomElement(['A', 'B', 'C', 'D']),
+            // Nombre único (ej.: "K47"). Antes era A, B, C o D al azar y, si una
+            // prueba creaba dos secciones del mismo grado y año, a veces salía el
+            // mismo nombre y la base las rechazaba (pruebas que fallaban al azar).
+            'name' => strtoupper(fake()->unique()->bothify('?##')),
         ];
     }
 

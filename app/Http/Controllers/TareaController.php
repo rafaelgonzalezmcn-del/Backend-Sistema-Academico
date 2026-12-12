@@ -28,7 +28,7 @@ class TareaController extends Controller
 
         $tareas = $this->tareaService->getByModulo($moduloId, $esEstudiante ? $user->id : null);
 
-        return response()->json(['data' => TareaResource::collection(collect($tareas))->resolve()]);
+        return $this->success(TareaResource::collection(collect($tareas))->resolve());
     }
 
     /**
@@ -40,7 +40,7 @@ class TareaController extends Controller
         $this->authorize('view', $parametro->parcial->modulo);
 
         $tareas = $this->tareaService->getByParametro((int) $parametroId);
-        return response()->json(['data' => TareaResource::collection(collect($tareas))->resolve()]);
+        return $this->success(TareaResource::collection(collect($tareas))->resolve());
     }
 
     /**
@@ -56,10 +56,7 @@ class TareaController extends Controller
 
         $tarea = $this->tareaService->create($request->validated(), $request);
 
-        return response()->json([
-            'message' => 'Tarea creada correctamente',
-            'data' => new TareaResource($tarea)
-        ], 201);
+        return $this->created(new TareaResource($tarea), 'Tarea creada correctamente');
     }
 
     /**
@@ -71,10 +68,7 @@ class TareaController extends Controller
 
         $tarea = $this->tareaService->update($tarea, $request->validated(), $request);
 
-        return response()->json([
-            'message' => 'Tarea actualizada correctamente',
-            'data' => new TareaResource($tarea)
-        ]);
+        return $this->success(new TareaResource($tarea), 'Tarea actualizada correctamente');
     }
 
     /**
@@ -85,7 +79,7 @@ class TareaController extends Controller
         $this->authorize('delete', $tarea);
         $this->tareaService->delete($tarea);
 
-        return response()->json(['message' => 'Tarea eliminada correctamente']);
+        return $this->success(null, 'Tarea eliminada correctamente');
     }
 
     /**
@@ -96,7 +90,7 @@ class TareaController extends Controller
         $this->authorize('view', $tarea);
         $tarea->estado = $tarea->getEstado();
 
-        return response()->json(['data' => new TareaResource($tarea)]);
+        return $this->success(new TareaResource($tarea));
     }
 
     /**
@@ -107,7 +101,7 @@ class TareaController extends Controller
         $this->authorize('view', $tarea);
 
         if (!$this->tareaService->archivoExiste($tarea->archivo_ruta)) {
-            return response()->json(['message' => 'Archivo no encontrado'], 404);
+            return $this->error('Archivo no encontrado', 404);
         }
 
         return $this->success($this->tareaService->getDownloadUrl($tarea));

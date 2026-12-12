@@ -19,11 +19,11 @@ class AdminAcademicHistoryController extends Controller
         $student = User::with(['role'])->find($studentId);
 
         if (!$student) {
-            return response()->json(['message' => 'El estudiante no existe'], 404);
+            return $this->error('El estudiante no existe', 404);
         }
 
         if (!$student->isStudent()) {
-            return response()->json(['message' => 'El usuario no es un estudiante'], 400);
+            return $this->error('El usuario no es un estudiante', 400);
         }
 
         // Obtener historial con todas las relaciones (evitar N+1)
@@ -83,8 +83,7 @@ class AdminAcademicHistoryController extends Controller
             ];
         });
 
-        return response()->json([
-            'data' => [
+        return $this->success([
                 'student' => [
                     'id' => $student->id,
                     'name' => trim($student->first_name . ' ' . $student->last_name),
@@ -100,8 +99,7 @@ class AdminAcademicHistoryController extends Controller
                     'pending' => $courses->where('status', 'cursando')->count(),
                     'concluded' => $courses->whereIn('status', ['concluido', 'retirado'])->count(),
                 ],
-            ],
-        ]);
+            ]);
     }
 
     /**
@@ -113,7 +111,7 @@ class AdminAcademicHistoryController extends Controller
         $section = Section::with(['grade', 'schoolYear'])->find($sectionId);
 
         if (!$section) {
-            return response()->json(['message' => 'La sección no existe'], 404);
+            return $this->error('La sección no existe', 404);
         }
 
         // Obtener estudiantes activos de la sección
@@ -153,8 +151,7 @@ class AdminAcademicHistoryController extends Controller
             ];
         }
 
-        return response()->json([
-            'data' => [
+        return $this->success([
                 'section' => [
                     'id' => $section->id,
                     'name' => $section->name,
@@ -166,7 +163,6 @@ class AdminAcademicHistoryController extends Controller
                 'failed' => $totalFailed,
                 'pending' => $totalPending,
                 'students' => $studentSummaries,
-            ],
-        ]);
+            ]);
     }
 }

@@ -27,15 +27,12 @@ class GradeController extends Controller
         // Rutas públicas - no requiere authorize
         $result = $this->gradeService->index($request->all());
 
-        return response()->json([
-            'data' => GradeResource::collection(collect($result['data']))->resolve(),
-            'meta' => [
+        return $this->success(GradeResource::collection(collect($result['data']))->resolve(), null, [
                 'current_page' => $result['current_page'],
                 'last_page' => $result['last_page'],
                 'total' => $result['total'],
                 'per_page' => $result['per_page'],
-            ],
-        ]);
+            ]);
     }
 
     /**
@@ -50,10 +47,7 @@ class GradeController extends Controller
         // Invalidar cache de grados
         Cache::forget('cache:grades:list');
 
-        return response()->json([
-            'data' => new GradeResource($grade),
-            'message' => 'Grado creado correctamente'
-        ], 201);
+        return $this->created(new GradeResource($grade), 'Grado creado correctamente');
     }
 
     /**
@@ -64,9 +58,7 @@ class GradeController extends Controller
         // Rutas públicas - no requiere authorize
         $grade = $this->gradeService->show($grade);
 
-        return response()->json([
-            'data' => new GradeResource($grade)
-        ]);
+        return $this->success(new GradeResource($grade));
     }
 
     /**
@@ -81,10 +73,7 @@ class GradeController extends Controller
         // Invalidar cache de grados
         Cache::forget('cache:grades:list');
 
-        return response()->json([
-            'data' => new GradeResource($grade),
-            'message' => 'Grado actualizado correctamente'
-        ]);
+        return $this->success(new GradeResource($grade), 'Grado actualizado correctamente');
     }
 
     /**
@@ -99,6 +88,6 @@ class GradeController extends Controller
         // Invalidar cache de grados
         Cache::forget('cache:grades:list');
 
-        return response()->json(['message' => 'Grado eliminado correctamente']);
+        return $this->success(null, 'Grado eliminado correctamente');
     }
 }

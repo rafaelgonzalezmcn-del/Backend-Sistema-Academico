@@ -22,7 +22,7 @@ class ArchivoController extends Controller
         $disco = ArchivoPrivado::disco($ruta);
 
         if (!$disco) {
-            return response()->json(['message' => 'Archivo no encontrado'], 404);
+            return $this->error('Archivo no encontrado', 404);
         }
 
         // "inline" permite mostrar PDFs en el navegador; el resto se descarga.

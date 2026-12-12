@@ -1,431 +1,4461 @@
 {
-  "openapi": "3.0.3",
-  "info": {
-    "title": "Sistema Académico API",
-    "description": "API REST del Sistema de Gestión Académica. Endpoints para autenticación, administración, gestión de usuarios, materias, grados, secciones, horarios, módulos, tareas, parciales, entregas y más.\n\n## Autenticación\n\nLa API utiliza Laravel Sanctum para autenticación. Para acceder a endpoints protegidos:\n\n1. Envíe credenciales al endpoint POST /api/login\n2. Reciba un token JWT en la respuesta\n3. Incluya el token en el header: Authorization: Bearer <token>\n\n## Roles\n\n- Admin: Acceso completo a todas las funcionalidades\n- Profesor: Gestión de materias, módulos, tareas, parciales y calificaciones\n- Estudiante: Visualización de materias, tareas y entregas\n\n## Códigos de Respuesta\n\n| Código | Descripción |\n|--------|-------------|\n| 200 | Éxito |\n| 201 | Creado exitosamente |\n| 400 | Solicitud incorrecta |\n| 401 | No autenticado |\n| 403 | Sin permisos |\n| 404 | No encontrado |\n| 409 | Conflicto |\n| 422 | Error de validación |\n| 429 | Demasiadas solicitudes |\n| 500 | Error del servidor",
-    "version": "1.0.0",
-    "contact": {
-      "name": "Desarrollo",
-      "email": "admin@academico.local"
-    },
-    "license": {
-      "name": "MIT",
-      "url": "https://opensource.org/licenses/MIT"
-    }
-  },
-  "servers": [
-    {
-      "url": "http://localhost:8000",
-      "description": "Servidor de Desarrollo"
-    }
-  ],
-  "components": {
-    "securitySchemes": {
-      "bearerAuth": {
-        "type": "http",
-        "scheme": "bearer",
-        "bearerFormat": "JWT"
-      }
-    },
-    "schemas": {
-      "User": {
-        "type": "object",
-        "properties": {
-          "id": {"type": "integer"},
-          "first_name": {"type": "string"},
-          "last_name": {"type": "string"},
-          "email": {"type": "string", "format": "email"},
-          "identification_number": {"type": "string"},
-          "phone": {"type": "string"},
-          "role": {"type": "object"},
-          "activo": {"type": "boolean"},
-          "section": {"type": "object"}
-        }
-      },
-      "LoginRequest": {
-        "type": "object",
-        "required": ["email", "password"],
-        "properties": {
-          "email": {"type": "string", "format": "email", "example": "admin@admin.com"},
-          "password": {"type": "string", "example": "admin123"}
-        }
-      },
-      "LoginResponse": {
-        "type": "object",
-        "properties": {
-          "token": {"type": "string", "example": "eyJ0eXAiOiJKV1QiLCJhbGc..."},
-          "token_type": {"type": "string", "example": "Bearer"},
-          "user": {"type": "object"}
-        }
-      },
-      "ErrorResponse": {
-        "type": "object",
-        "properties": {
-          "message": {"type": "string"},
-          "errors": {"type": "object"}
-        }
-      }
-    }
-  },
-  "paths": {
-    "/api/login": {
-      "post": {
-        "tags": ["Autenticacion"],
-        "summary": "Iniciar sesion",
-        "description": "Autentica un usuario y retorna un token de acceso",
-        "operationId": "login",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {"$ref": "#/components/schemas/LoginRequest"}
-            }
-          }
+    "openapi": "3.0.0",
+    "info": {
+        "title": "Sistema Académico API",
+        "description": "API REST del Sistema de Gestión Académica.\n\n## Autenticación\n\n1. Envíe sus credenciales a POST /api/login.\n2. Copie el token de la respuesta.\n3. Pulse **Authorize** y pegue el token (sin la palabra Bearer).\n\n## Roles\n\n- **Admin:** administra usuarios, estructura académica, matrícula y cierre de cursos.\n- **Profesor:** gestiona el contenido, las tareas y las notas de sus cursos.\n- **Estudiante:** ve sus materias, entrega tareas y consulta sus notas.",
+        "contact": {
+            "name": "Desarrollo",
+            "email": "admin@academico.local"
         },
-        "responses": {
-          "200": {
-            "description": "Login exitoso",
-            "content": {
-              "application/json": {
-                "schema": {"$ref": "#/components/schemas/LoginResponse"}
-              }
-            }
-          },
-          "401": {"description": "Credenciales inválidas"},
-          "422": {"description": "Error de validación"},
-          "429": {"description": "Demasiados intentos"}
-        }
-      }
+        "license": {
+            "name": "MIT",
+            "url": "https://opensource.org/licenses/MIT"
+        },
+        "version": "1.0.0"
     },
-    "/api/logout": {
-      "post": {
-        "tags": ["Autenticacion"],
-        "summary": "Cerrar sesión",
-        "description": "Invalida el token de acceso actual",
-        "security": [{"bearerAuth": []}],
-        "responses": {
-          "200": {"description": "Logout exitoso"},
-          "401": {"description": "No autenticado"}
+    "servers": [
+        {
+            "url": "http://127.0.0.1:8000",
+            "description": "Servidor de desarrollo"
         }
-      }
-    },
-    "/api/me": {
-      "get": {
-        "tags": ["Usuario"],
-        "summary": "Obtener usuario actual",
-        "description": "Retorna la información del usuario autenticado",
-        "security": [{"bearerAuth": []}],
-        "responses": {
-          "200": {"description": "Datos del usuario"},
-          "401": {"description": "No autenticado"}
-        }
-      }
-    },
-    "/api/users": {
-      "get": {
-        "tags": ["Usuarios"],
-        "summary": "Listar usuarios",
-        "description": "Retorna lista paginada de usuarios. Solo accesible para admin.",
-        "security": [{"bearerAuth": []}],
-        "parameters": [
-          {"name": "page", "in": "query", "schema": {"type": "integer"}},
-          {"name": "per_page", "in": "query", "schema": {"type": "integer"}},
-          {"name": "role", "in": "query", "schema": {"type": "string"}},
-          {"name": "count_only", "in": "query", "schema": {"type": "boolean"}}
-        ],
-        "responses": {
-          "200": {"description": "Lista de usuarios"},
-          "401": {"description": "No autenticado"},
-          "403": {"description": "Sin permisos"}
-        }
-      },
-      "post": {
-        "tags": ["Usuarios"],
-        "summary": "Crear usuario",
-        "description": "Crea un nuevo usuario. Solo admin.",
-        "security": [{"bearerAuth": []}],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": ["first_name", "last_name", "email", "password", "role_id"],
-                "properties": {
-                  "first_name": {"type": "string"},
-                  "last_name": {"type": "string"},
-                  "email": {"type": "string"},
-                  "password": {"type": "string"},
-                  "role_id": {"type": "integer"},
-                  "identification_number": {"type": "string"},
-                  "phone": {"type": "string"}
+    ],
+    "paths": {
+        "/api/login": {
+            "post": {
+                "tags": [
+                    "Autenticación"
+                ],
+                "summary": "Iniciar sesión",
+                "description": "Autentica al usuario y devuelve un token de acceso. Límite: 5 intentos por minuto por correo e IP.",
+                "operationId": "login",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "email",
+                                    "password"
+                                ],
+                                "properties": {
+                                    "email": {
+                                        "type": "string",
+                                        "format": "email",
+                                        "example": "admin@admin.com"
+                                    },
+                                    "password": {
+                                        "type": "string",
+                                        "example": "********"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Login exitoso",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Login exitoso"
+                                        },
+                                        "data": {
+                                            "properties": {
+                                                "token": {
+                                                    "type": "string",
+                                                    "example": "1|AbCdEf..."
+                                                },
+                                                "token_type": {
+                                                    "type": "string",
+                                                    "example": "Bearer"
+                                                },
+                                                "user": {
+                                                    "$ref": "#/components/schemas/User"
+                                                }
+                                            },
+                                            "type": "object"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Credenciales inválidas",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Cuenta desactivada",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ErrorValidacion"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/DemasiadasPeticiones"
+                    }
                 }
-              }
             }
-          }
         },
-        "responses": {
-          "201": {"description": "Usuario creado"},
-          "401": {"description": "No autenticado"},
-          "403": {"description": "Sin permisos"},
-          "422": {"description": "Error de validación"}
+        "/api/logout": {
+            "post": {
+                "tags": [
+                    "Autenticación"
+                ],
+                "summary": "Cerrar sesión",
+                "description": "Invalida el token del usuario actual.",
+                "operationId": "logout",
+                "responses": {
+                    "200": {
+                        "description": "Logout exitoso"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/DemasiadasPeticiones"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/my-subjects": {
+            "get": {
+                "tags": [
+                    "Cursos"
+                ],
+                "summary": "Mis cursos (profesor)",
+                "description": "Cursos: datos, cierre, reapertura y acta.\n\nEste archivo solo contiene documentación Swagger (OpenAPI) escrita como\natributos de PHP 8 (#[OA\\...]); no tiene código que se ejecute. Swagger\nlo lee con \"php artisan l5-swagger:generate\" y lo muestra en\n/api/documentation. Si cambias una ruta en routes/api.php, actualiza\ntambién su bloque aquí.",
+                "operationId": "mySubjects",
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/my-subjects-student": {
+            "get": {
+                "tags": [
+                    "Cursos"
+                ],
+                "summary": "Mis materias (estudiante)",
+                "operationId": "mySubjectsStudent",
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/cursos/{curso}": {
+            "get": {
+                "tags": [
+                    "Cursos"
+                ],
+                "summary": "Ver curso",
+                "description": "Solo el admin, el profesor titular o los estudiantes de la sección.",
+                "operationId": "showCurso",
+                "parameters": [
+                    {
+                        "name": "curso",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/cursos/{curso}/profesor": {
+            "put": {
+                "tags": [
+                    "Cursos"
+                ],
+                "summary": "Cambiar profesor del curso",
+                "description": "Solo admin.",
+                "operationId": "cambiarProfesorCurso",
+                "parameters": [
+                    {
+                        "name": "curso",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "teacher_id"
+                                ],
+                                "properties": {
+                                    "teacher_id": {
+                                        "type": "integer"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ErrorValidacion"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/cursos/{curso}/reabrir": {
+            "post": {
+                "tags": [
+                    "Cursos"
+                ],
+                "summary": "Reabrir curso cerrado",
+                "description": "Solo admin. Queda registrado el motivo.",
+                "operationId": "reabrirCurso",
+                "parameters": [
+                    {
+                        "name": "curso",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "motivo"
+                                ],
+                                "properties": {
+                                    "motivo": {
+                                        "description": "Entre 10 y 500 caracteres",
+                                        "type": "string"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ErrorValidacion"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/cursos/{curso}/participantes": {
+            "get": {
+                "tags": [
+                    "Cursos"
+                ],
+                "summary": "Participantes del curso",
+                "description": "El profesor y los estudiantes activos de la sección.",
+                "operationId": "participantesCurso",
+                "parameters": [
+                    {
+                        "name": "curso",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/cursos/{curso}/estado": {
+            "get": {
+                "tags": [
+                    "Cursos"
+                ],
+                "summary": "Estado del curso (abierto o cerrado)",
+                "operationId": "estadoCurso",
+                "parameters": [
+                    {
+                        "name": "curso",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/cursos/{curso}/cerrar": {
+            "post": {
+                "tags": [
+                    "Cursos"
+                ],
+                "summary": "Cerrar curso",
+                "description": "Admin o profesor titular. Si quedan tareas abiertas o estudiantes sin notas responde 409 y pide confirmar.",
+                "operationId": "cerrarCurso",
+                "parameters": [
+                    {
+                        "name": "curso",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "observations": {
+                                        "type": "string"
+                                    },
+                                    "confirmar": {
+                                        "description": "Confirmar el cierre aunque falten notas",
+                                        "type": "boolean"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ErrorValidacion"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/cursos/{curso}/estudiantes/{student}/cerrar": {
+            "post": {
+                "tags": [
+                    "Cursos"
+                ],
+                "summary": "Cerrar curso para un estudiante",
+                "description": "Admin o profesor titular.",
+                "operationId": "cerrarCursoEstudiante",
+                "parameters": [
+                    {
+                        "name": "curso",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "student",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "observations": {
+                                        "type": "string"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ErrorValidacion"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/cursos/{curso}/acta": {
+            "get": {
+                "tags": [
+                    "Cursos"
+                ],
+                "summary": "Descargar acta de calificaciones",
+                "description": "Admin o profesor titular. Límite: 20 por minuto.",
+                "operationId": "actaCurso",
+                "parameters": [
+                    {
+                        "name": "curso",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "formato",
+                        "in": "query",
+                        "description": "pdf o xlsx",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Archivo PDF o Excel"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ErrorValidacion"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/DemasiadasPeticiones"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/subjects/{subject}/sections/{section}/status": {
+            "get": {
+                "tags": [
+                    "Cursos"
+                ],
+                "summary": "Estado del curso (ruta anterior)",
+                "operationId": "courseStatus",
+                "parameters": [
+                    {
+                        "name": "subject",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "section",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/subjects/{subject}/sections/{section}/close": {
+            "post": {
+                "tags": [
+                    "Cursos"
+                ],
+                "summary": "Cerrar curso (ruta anterior)",
+                "description": "Admin o profesor titular. Guarda las notas finales en el historial académico.",
+                "operationId": "closeCourse",
+                "parameters": [
+                    {
+                        "name": "subject",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "section",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "observations": {
+                                        "type": "string"
+                                    },
+                                    "confirmar": {
+                                        "description": "Confirmar el cierre aunque falten notas",
+                                        "type": "boolean"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ErrorValidacion"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/subjects/{subject}/sections/{section}/acta": {
+            "get": {
+                "tags": [
+                    "Cursos"
+                ],
+                "summary": "Descargar acta (ruta anterior)",
+                "description": "Admin o profesor titular. Límite: 20 por minuto.",
+                "operationId": "descargarActa",
+                "parameters": [
+                    {
+                        "name": "subject",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "section",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "formato",
+                        "in": "query",
+                        "description": "pdf o xlsx",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Archivo PDF o Excel"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ErrorValidacion"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/DemasiadasPeticiones"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/courses/pending-closure": {
+            "get": {
+                "tags": [
+                    "Cursos"
+                ],
+                "summary": "Cursos pendientes de cierre",
+                "operationId": "pendingClosures",
+                "parameters": [
+                    {
+                        "name": "school_year_id",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "grade_id",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "section_id",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/teacher/dashboard": {
+            "get": {
+                "tags": [
+                    "Cursos"
+                ],
+                "summary": "Panel del profesor",
+                "operationId": "teacherDashboard",
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/entregas/{id}": {
+            "get": {
+                "tags": [
+                    "Entregas"
+                ],
+                "summary": "Entregas de una tarea",
+                "description": "El profesor y el admin ven todas; el estudiante solo la suya.",
+                "operationId": "indexEntregas",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "Id de la tarea",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "post": {
+                "tags": [
+                    "Entregas"
+                ],
+                "summary": "Entregar tarea (estudiante)",
+                "description": "Hasta 10 MB. Después de la fecha límite solo si la tarea permite entregas tardías.",
+                "operationId": "storeEntrega",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "Id de la tarea",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "required": [
+                                    "archivo"
+                                ],
+                                "properties": {
+                                    "archivo": {
+                                        "type": "string",
+                                        "format": "binary"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ErrorValidacion"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "delete": {
+                "tags": [
+                    "Entregas"
+                ],
+                "summary": "Borrar mi entrega (estudiante)",
+                "description": "Solo antes de la fecha límite y si no está calificada.",
+                "operationId": "destroyEntrega",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "Id de la entrega (no de la tarea)",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ErrorValidacion"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/entregas/{tarea}/mi-entrega": {
+            "get": {
+                "tags": [
+                    "Entregas"
+                ],
+                "summary": "Mi entrega (estudiante)",
+                "operationId": "miEntrega",
+                "parameters": [
+                    {
+                        "name": "tarea",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/entregas/descargar/{entrega}": {
+            "get": {
+                "tags": [
+                    "Entregas"
+                ],
+                "summary": "Obtener enlace de descarga de una entrega",
+                "description": "Profesor o admin.",
+                "operationId": "downloadEntrega",
+                "parameters": [
+                    {
+                        "name": "entrega",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/entregas/calificar/{entrega}": {
+            "put": {
+                "tags": [
+                    "Entregas"
+                ],
+                "summary": "Calificar entrega",
+                "description": "Profesor o admin.",
+                "operationId": "calificarEntrega",
+                "parameters": [
+                    {
+                        "name": "entrega",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "nota"
+                                ],
+                                "properties": {
+                                    "nota": {
+                                        "type": "number"
+                                    },
+                                    "observaciones": {
+                                        "type": "string"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ErrorValidacion"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/calificar-estudiante": {
+            "post": {
+                "tags": [
+                    "Entregas"
+                ],
+                "summary": "Calificar sin entrega",
+                "description": "Para tareas presenciales o estudiantes que no subieron archivo.",
+                "operationId": "calificarDirecto",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "tarea_id",
+                                    "estudiante_id",
+                                    "nota"
+                                ],
+                                "properties": {
+                                    "tarea_id": {
+                                        "type": "integer"
+                                    },
+                                    "estudiante_id": {
+                                        "type": "integer"
+                                    },
+                                    "nota": {
+                                        "type": "number"
+                                    },
+                                    "observaciones": {
+                                        "type": "string"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ErrorValidacion"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/school-years": {
+            "get": {
+                "tags": [
+                    "Estructura académica"
+                ],
+                "summary": "Listar años lectivos",
+                "description": "Estructura académica: años lectivos, grados, secciones y materias.\n\nEste archivo solo contiene documentación Swagger (OpenAPI) escrita como\natributos de PHP 8 (#[OA\\...]); no tiene código que se ejecute. Swagger\nlo lee con \"php artisan l5-swagger:generate\" y lo muestra en\n/api/documentation. Si cambias una ruta en routes/api.php, actualiza\ntambién su bloque aquí.",
+                "operationId": "indexSchoolYears",
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "post": {
+                "tags": [
+                    "Estructura académica"
+                ],
+                "summary": "Crear año lectivo",
+                "operationId": "storeSchoolYear",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "name"
+                                ],
+                                "properties": {
+                                    "name": {
+                                        "description": "Ejemplo: 2026-2027",
+                                        "type": "string"
+                                    },
+                                    "start_date": {
+                                        "type": "string",
+                                        "format": "date"
+                                    },
+                                    "end_date": {
+                                        "description": "Debe ser posterior a start_date",
+                                        "type": "string",
+                                        "format": "date"
+                                    },
+                                    "active": {
+                                        "type": "boolean"
+                                    },
+                                    "grade_order": {
+                                        "type": "integer"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ErrorValidacion"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/school-years/active": {
+            "get": {
+                "tags": [
+                    "Estructura académica"
+                ],
+                "summary": "Año lectivo activo",
+                "operationId": "activeSchoolYear",
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/school-years/{schoolYear}": {
+            "put": {
+                "tags": [
+                    "Estructura académica"
+                ],
+                "summary": "Actualizar año lectivo",
+                "operationId": "updateSchoolYear",
+                "parameters": [
+                    {
+                        "name": "schoolYear",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "name": {
+                                        "type": "string"
+                                    },
+                                    "start_date": {
+                                        "type": "string",
+                                        "format": "date"
+                                    },
+                                    "end_date": {
+                                        "type": "string",
+                                        "format": "date"
+                                    },
+                                    "active": {
+                                        "type": "boolean"
+                                    },
+                                    "grade_order": {
+                                        "type": "integer"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ErrorValidacion"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "delete": {
+                "tags": [
+                    "Estructura académica"
+                ],
+                "summary": "Eliminar año lectivo",
+                "operationId": "destroySchoolYear",
+                "parameters": [
+                    {
+                        "name": "schoolYear",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ErrorValidacion"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/school-years/{id}/activate": {
+            "put": {
+                "tags": [
+                    "Estructura académica"
+                ],
+                "summary": "Activar año lectivo",
+                "description": "Desactiva el año que estaba activo.",
+                "operationId": "activateSchoolYear",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/grades": {
+            "get": {
+                "tags": [
+                    "Estructura académica"
+                ],
+                "summary": "Listar grados",
+                "operationId": "indexGrades",
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "post": {
+                "tags": [
+                    "Estructura académica"
+                ],
+                "summary": "Crear grado",
+                "operationId": "storeGrade",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "name"
+                                ],
+                                "properties": {
+                                    "name": {
+                                        "type": "string"
+                                    },
+                                    "order": {
+                                        "type": "integer"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ErrorValidacion"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/sections": {
+            "get": {
+                "tags": [
+                    "Estructura académica"
+                ],
+                "summary": "Listar secciones",
+                "operationId": "indexSections",
+                "parameters": [
+                    {
+                        "name": "school_year_id",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "grade_id",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "post": {
+                "tags": [
+                    "Estructura académica"
+                ],
+                "summary": "Crear sección",
+                "operationId": "storeSection",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "grade_id",
+                                    "school_year_id",
+                                    "name"
+                                ],
+                                "properties": {
+                                    "grade_id": {
+                                        "type": "integer"
+                                    },
+                                    "school_year_id": {
+                                        "type": "integer"
+                                    },
+                                    "name": {
+                                        "description": "Ejemplo: A",
+                                        "type": "string"
+                                    },
+                                    "max_capacity": {
+                                        "type": "integer"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ErrorValidacion"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/sections/{section}": {
+            "get": {
+                "tags": [
+                    "Estructura académica"
+                ],
+                "summary": "Ver sección con sus estudiantes",
+                "operationId": "showSection",
+                "parameters": [
+                    {
+                        "name": "section",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "put": {
+                "tags": [
+                    "Estructura académica"
+                ],
+                "summary": "Actualizar sección",
+                "operationId": "updateSection",
+                "parameters": [
+                    {
+                        "name": "section",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "grade_id": {
+                                        "type": "integer"
+                                    },
+                                    "school_year_id": {
+                                        "type": "integer"
+                                    },
+                                    "name": {
+                                        "type": "string"
+                                    },
+                                    "max_capacity": {
+                                        "type": "integer"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ErrorValidacion"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "delete": {
+                "tags": [
+                    "Estructura académica"
+                ],
+                "summary": "Eliminar sección",
+                "operationId": "destroySection",
+                "parameters": [
+                    {
+                        "name": "section",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ErrorValidacion"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/subjects": {
+            "get": {
+                "tags": [
+                    "Estructura académica"
+                ],
+                "summary": "Listar materias",
+                "operationId": "indexSubjects",
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "post": {
+                "tags": [
+                    "Estructura académica"
+                ],
+                "summary": "Crear materia",
+                "operationId": "storeSubject",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "name"
+                                ],
+                                "properties": {
+                                    "name": {
+                                        "type": "string"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ErrorValidacion"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/class-schedules": {
+            "get": {
+                "tags": [
+                    "Horarios"
+                ],
+                "summary": "Listar horarios",
+                "description": "Solo admin.",
+                "operationId": "indexClassSchedules",
+                "parameters": [
+                    {
+                        "name": "section_id",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "school_year_id",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "per_page",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ErrorValidacion"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "post": {
+                "tags": [
+                    "Horarios"
+                ],
+                "summary": "Crear horario",
+                "description": "Solo admin. Valida que el profesor y la sección no tengan otra clase a la misma hora.",
+                "operationId": "storeClassSchedule",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "teacher_id",
+                                    "subject_id",
+                                    "section_id",
+                                    "day",
+                                    "start_time",
+                                    "end_time"
+                                ],
+                                "properties": {
+                                    "teacher_id": {
+                                        "type": "integer"
+                                    },
+                                    "subject_id": {
+                                        "type": "integer"
+                                    },
+                                    "section_id": {
+                                        "type": "integer"
+                                    },
+                                    "day": {
+                                        "description": "Lunes a Viernes",
+                                        "type": "string"
+                                    },
+                                    "start_time": {
+                                        "type": "string",
+                                        "example": "08:00"
+                                    },
+                                    "end_time": {
+                                        "type": "string",
+                                        "example": "08:00"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ErrorValidacion"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/class-schedules/{class_schedule}": {
+            "put": {
+                "tags": [
+                    "Horarios"
+                ],
+                "summary": "Actualizar horario",
+                "description": "Solo admin.",
+                "operationId": "updateClassSchedule",
+                "parameters": [
+                    {
+                        "name": "class_schedule",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "teacher_id": {
+                                        "type": "integer"
+                                    },
+                                    "subject_id": {
+                                        "type": "integer"
+                                    },
+                                    "section_id": {
+                                        "type": "integer"
+                                    },
+                                    "day": {
+                                        "type": "string"
+                                    },
+                                    "start_time": {
+                                        "type": "string",
+                                        "example": "08:00"
+                                    },
+                                    "end_time": {
+                                        "type": "string",
+                                        "example": "08:00"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ErrorValidacion"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "delete": {
+                "tags": [
+                    "Horarios"
+                ],
+                "summary": "Eliminar horario",
+                "description": "Solo admin.",
+                "operationId": "destroyClassSchedule",
+                "parameters": [
+                    {
+                        "name": "class_schedule",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/my-schedule": {
+            "get": {
+                "tags": [
+                    "Horarios"
+                ],
+                "summary": "Mi horario",
+                "description": "Horario del profesor o estudiante que inició sesión.",
+                "operationId": "mySchedule",
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/sections/{id}/schedule": {
+            "get": {
+                "tags": [
+                    "Horarios"
+                ],
+                "summary": "Horario de una sección",
+                "operationId": "sectionSchedule",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "school_year_id",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/teachers/{id}/schedule": {
+            "get": {
+                "tags": [
+                    "Horarios"
+                ],
+                "summary": "Horario de un profesor",
+                "operationId": "teacherSchedule",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "school_year_id",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/enrollments": {
+            "post": {
+                "tags": [
+                    "Matrícula y promoción"
+                ],
+                "summary": "Matricular estudiante",
+                "description": "Con student_id matricula a un estudiante existente; sin él crea el estudiante nuevo y lo matricula.",
+                "operationId": "enroll",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "section_id"
+                                ],
+                                "properties": {
+                                    "student_id": {
+                                        "description": "Solo para estudiantes existentes",
+                                        "type": "integer"
+                                    },
+                                    "section_id": {
+                                        "type": "integer"
+                                    },
+                                    "first_name": {
+                                        "description": "Solo para estudiantes nuevos",
+                                        "type": "string"
+                                    },
+                                    "last_name": {
+                                        "type": "string"
+                                    },
+                                    "email": {
+                                        "type": "string",
+                                        "format": "email"
+                                    },
+                                    "password": {
+                                        "type": "string"
+                                    },
+                                    "identification_number": {
+                                        "type": "string"
+                                    },
+                                    "phone": {
+                                        "type": "string"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ErrorValidacion"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/enrollments/available-sections": {
+            "get": {
+                "tags": [
+                    "Matrícula y promoción"
+                ],
+                "summary": "Secciones con cupo",
+                "operationId": "availableSections",
+                "parameters": [
+                    {
+                        "name": "school_year_id",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "grade_id",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/enrollments/check-student/{student}": {
+            "get": {
+                "tags": [
+                    "Matrícula y promoción"
+                ],
+                "summary": "Comprobar si un estudiante ya está matriculado",
+                "operationId": "checkStudentEnrollment",
+                "parameters": [
+                    {
+                        "name": "student",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/students/{student}/promotion-eligibility": {
+            "get": {
+                "tags": [
+                    "Matrícula y promoción"
+                ],
+                "summary": "¿Puede pasar de grado?",
+                "operationId": "promotionEligibility",
+                "parameters": [
+                    {
+                        "name": "student",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/promotions/check-batch-eligibility": {
+            "post": {
+                "tags": [
+                    "Matrícula y promoción"
+                ],
+                "summary": "Elegibilidad de varios estudiantes",
+                "operationId": "checkBatchEligibility",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "student_ids"
+                                ],
+                                "properties": {
+                                    "student_ids": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "school_year_id": {
+                                        "type": "integer"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ErrorValidacion"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/students/{student}/promote": {
+            "post": {
+                "tags": [
+                    "Matrícula y promoción"
+                ],
+                "summary": "Promover o hacer repetir a un estudiante",
+                "operationId": "promoteStudent",
+                "parameters": [
+                    {
+                        "name": "student",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "target_section_id",
+                                    "move_type"
+                                ],
+                                "properties": {
+                                    "target_section_id": {
+                                        "type": "integer"
+                                    },
+                                    "move_type": {
+                                        "description": "promote o repeat",
+                                        "type": "string"
+                                    },
+                                    "observations": {
+                                        "type": "string"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ErrorValidacion"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/sections/{section}/promote-all": {
+            "post": {
+                "tags": [
+                    "Matrícula y promoción"
+                ],
+                "summary": "Promover una sección completa",
+                "operationId": "promoteSection",
+                "parameters": [
+                    {
+                        "name": "section",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "target_grade_id",
+                                    "move_type"
+                                ],
+                                "properties": {
+                                    "target_grade_id": {
+                                        "type": "integer"
+                                    },
+                                    "move_type": {
+                                        "description": "promote o repeat",
+                                        "type": "string"
+                                    },
+                                    "observations": {
+                                        "type": "string"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ErrorValidacion"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/students/{student}/academic-history": {
+            "get": {
+                "tags": [
+                    "Matrícula y promoción"
+                ],
+                "summary": "Historial académico de un estudiante",
+                "operationId": "studentAcademicHistory",
+                "parameters": [
+                    {
+                        "name": "student",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/cursos/{curso}/modulos": {
+            "get": {
+                "tags": [
+                    "Módulos"
+                ],
+                "summary": "Módulos de un curso",
+                "description": "Módulos y materiales.\n\nEste archivo solo contiene documentación Swagger (OpenAPI) escrita como\natributos de PHP 8 (#[OA\\...]); no tiene código que se ejecute. Swagger\nlo lee con \"php artisan l5-swagger:generate\" y lo muestra en\n/api/documentation. Si cambias una ruta en routes/api.php, actualiza\ntambién su bloque aquí.",
+                "operationId": "indexModulosCurso",
+                "parameters": [
+                    {
+                        "name": "curso",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "post": {
+                "tags": [
+                    "Módulos"
+                ],
+                "summary": "Crear módulo en un curso",
+                "operationId": "storeModuloCurso",
+                "parameters": [
+                    {
+                        "name": "curso",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "nombre"
+                                ],
+                                "properties": {
+                                    "nombre": {
+                                        "type": "string"
+                                    },
+                                    "descripcion": {
+                                        "type": "string"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ErrorValidacion"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/modulos/{modulo}": {
+            "put": {
+                "tags": [
+                    "Módulos"
+                ],
+                "summary": "Actualizar módulo",
+                "operationId": "updateModulo",
+                "parameters": [
+                    {
+                        "name": "modulo",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "nombre": {
+                                        "type": "string"
+                                    },
+                                    "descripcion": {
+                                        "type": "string"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ErrorValidacion"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "delete": {
+                "tags": [
+                    "Módulos"
+                ],
+                "summary": "Eliminar módulo",
+                "operationId": "destroyModulo",
+                "parameters": [
+                    {
+                        "name": "modulo",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/modulos/{modulo}/materiales": {
+            "post": {
+                "tags": [
+                    "Módulos"
+                ],
+                "summary": "Subir material",
+                "description": "PDF, ZIP, DOC o DOCX de hasta 8 MB.",
+                "operationId": "uploadMaterial",
+                "parameters": [
+                    {
+                        "name": "modulo",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "required": [
+                                    "archivo"
+                                ],
+                                "properties": {
+                                    "archivo": {
+                                        "type": "string",
+                                        "format": "binary"
+                                    },
+                                    "nombre_personalizado": {
+                                        "type": "string"
+                                    },
+                                    "descripcion": {
+                                        "type": "string"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ErrorValidacion"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/materiales/{material}/descargar": {
+            "get": {
+                "tags": [
+                    "Módulos"
+                ],
+                "summary": "Obtener enlace de descarga del material",
+                "description": "Devuelve una URL firmada y temporal.",
+                "operationId": "downloadMaterial",
+                "parameters": [
+                    {
+                        "name": "material",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/materiales/{material}": {
+            "delete": {
+                "tags": [
+                    "Módulos"
+                ],
+                "summary": "Eliminar material",
+                "operationId": "destroyMaterial",
+                "parameters": [
+                    {
+                        "name": "material",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/modulos/{moduloId}/parciales": {
+            "get": {
+                "tags": [
+                    "Notas"
+                ],
+                "summary": "Parciales del curso",
+                "description": "Notas: parciales y parámetros.\n\nEste archivo solo contiene documentación Swagger (OpenAPI) escrita como\natributos de PHP 8 (#[OA\\...]); no tiene código que se ejecute. Swagger\nlo lee con \"php artisan l5-swagger:generate\" y lo muestra en\n/api/documentation. Si cambias una ruta en routes/api.php, actualiza\ntambién su bloque aquí.",
+                "operationId": "indexParciales",
+                "parameters": [
+                    {
+                        "name": "moduloId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/parciales": {
+            "post": {
+                "tags": [
+                    "Notas"
+                ],
+                "summary": "Crear parcial",
+                "description": "Solo profesor.",
+                "operationId": "storeParcial",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "nombre",
+                                    "numero",
+                                    "modulo_id"
+                                ],
+                                "properties": {
+                                    "nombre": {
+                                        "type": "string"
+                                    },
+                                    "numero": {
+                                        "type": "integer"
+                                    },
+                                    "modulo_id": {
+                                        "type": "integer"
+                                    },
+                                    "nota_maxima": {
+                                        "type": "integer"
+                                    },
+                                    "fecha_inicio": {
+                                        "type": "string",
+                                        "format": "date"
+                                    },
+                                    "fecha_fin": {
+                                        "type": "string",
+                                        "format": "date"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ErrorValidacion"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/parciales/{parcial}": {
+            "put": {
+                "tags": [
+                    "Notas"
+                ],
+                "summary": "Actualizar parcial",
+                "description": "Solo profesor.",
+                "operationId": "updateParcial",
+                "parameters": [
+                    {
+                        "name": "parcial",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "nombre": {
+                                        "type": "string"
+                                    },
+                                    "nota_maxima": {
+                                        "type": "integer"
+                                    },
+                                    "fecha_inicio": {
+                                        "type": "string",
+                                        "format": "date"
+                                    },
+                                    "fecha_fin": {
+                                        "type": "string",
+                                        "format": "date"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ErrorValidacion"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/parciales/{parcialId}/parametros": {
+            "get": {
+                "tags": [
+                    "Notas"
+                ],
+                "summary": "Parámetros de un parcial",
+                "operationId": "indexParametros",
+                "parameters": [
+                    {
+                        "name": "parcialId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "post": {
+                "tags": [
+                    "Notas"
+                ],
+                "summary": "Crear parámetro de evaluación",
+                "description": "Solo profesor. La suma de porcentajes de un parcial no puede pasar de 100.",
+                "operationId": "storeParametro",
+                "parameters": [
+                    {
+                        "name": "parcialId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "nombre",
+                                    "parcial_id"
+                                ],
+                                "properties": {
+                                    "nombre": {
+                                        "type": "string"
+                                    },
+                                    "tipo": {
+                                        "type": "string"
+                                    },
+                                    "parcial_id": {
+                                        "type": "integer"
+                                    },
+                                    "porcentaje": {
+                                        "type": "number"
+                                    },
+                                    "nota_maxima_default": {
+                                        "type": "integer"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ErrorValidacion"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/parametros/{parametro}": {
+            "put": {
+                "tags": [
+                    "Notas"
+                ],
+                "summary": "Actualizar parámetro",
+                "description": "Solo profesor.",
+                "operationId": "updateParametro",
+                "parameters": [
+                    {
+                        "name": "parametro",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "nombre": {
+                                        "type": "string"
+                                    },
+                                    "porcentaje": {
+                                        "type": "number"
+                                    },
+                                    "nota_maxima_default": {
+                                        "type": "integer"
+                                    },
+                                    "activo": {
+                                        "type": "boolean"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ErrorValidacion"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "delete": {
+                "tags": [
+                    "Notas"
+                ],
+                "summary": "Eliminar parámetro",
+                "description": "Solo profesor.",
+                "operationId": "destroyParametro",
+                "parameters": [
+                    {
+                        "name": "parametro",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ErrorValidacion"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/modulos/{moduloId}/notas/resumen": {
+            "get": {
+                "tags": [
+                    "Notas"
+                ],
+                "summary": "Resumen de notas del curso",
+                "description": "Profesor o admin.",
+                "operationId": "resumenNotas",
+                "parameters": [
+                    {
+                        "name": "moduloId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/modulos/{moduloId}/notas/mis-notas": {
+            "get": {
+                "tags": [
+                    "Notas"
+                ],
+                "summary": "Mis notas (estudiante)",
+                "operationId": "misNotas",
+                "parameters": [
+                    {
+                        "name": "moduloId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/modulos/{moduloId}/tareas": {
+            "get": {
+                "tags": [
+                    "Tareas"
+                ],
+                "summary": "Tareas de un módulo",
+                "description": "Tareas.\n\nEste archivo solo contiene documentación Swagger (OpenAPI) escrita como\natributos de PHP 8 (#[OA\\...]); no tiene código que se ejecute. Swagger\nlo lee con \"php artisan l5-swagger:generate\" y lo muestra en\n/api/documentation. Si cambias una ruta en routes/api.php, actualiza\ntambién su bloque aquí.",
+                "operationId": "indexTareas",
+                "parameters": [
+                    {
+                        "name": "moduloId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/tareas/{tarea}": {
+            "get": {
+                "tags": [
+                    "Tareas"
+                ],
+                "summary": "Ver tarea",
+                "operationId": "showTarea",
+                "parameters": [
+                    {
+                        "name": "tarea",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "put": {
+                "tags": [
+                    "Tareas"
+                ],
+                "summary": "Actualizar tarea",
+                "operationId": "updateTarea",
+                "parameters": [
+                    {
+                        "name": "tarea",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "titulo": {
+                                        "type": "string"
+                                    },
+                                    "descripcion": {
+                                        "type": "string"
+                                    },
+                                    "fecha_limite": {
+                                        "type": "string",
+                                        "format": "date-time"
+                                    },
+                                    "puntaje_maximo": {
+                                        "type": "integer"
+                                    },
+                                    "permite_entrega_tardia": {
+                                        "type": "boolean"
+                                    },
+                                    "parcial_id": {
+                                        "type": "integer"
+                                    },
+                                    "parametro_id": {
+                                        "type": "integer"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ErrorValidacion"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "delete": {
+                "tags": [
+                    "Tareas"
+                ],
+                "summary": "Eliminar tarea",
+                "operationId": "destroyTarea",
+                "parameters": [
+                    {
+                        "name": "tarea",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/tareas": {
+            "post": {
+                "tags": [
+                    "Tareas"
+                ],
+                "summary": "Crear tarea",
+                "description": "El archivo adjunto es opcional (hasta 10 MB).",
+                "operationId": "storeTarea",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "required": [
+                                    "titulo",
+                                    "fecha_limite",
+                                    "modulo_id"
+                                ],
+                                "properties": {
+                                    "titulo": {
+                                        "type": "string"
+                                    },
+                                    "descripcion": {
+                                        "type": "string"
+                                    },
+                                    "fecha_limite": {
+                                        "type": "string",
+                                        "format": "date-time"
+                                    },
+                                    "modulo_id": {
+                                        "type": "integer"
+                                    },
+                                    "puntaje_maximo": {
+                                        "type": "integer"
+                                    },
+                                    "permite_entrega_tardia": {
+                                        "description": "Acepta entregas después de la fecha límite (quedan marcadas como tardías)",
+                                        "type": "boolean"
+                                    },
+                                    "parcial_id": {
+                                        "type": "integer"
+                                    },
+                                    "parametro_id": {
+                                        "type": "integer"
+                                    },
+                                    "archivo": {
+                                        "type": "string",
+                                        "format": "binary"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ErrorValidacion"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/tareas/{tarea}/descargar": {
+            "get": {
+                "tags": [
+                    "Tareas"
+                ],
+                "summary": "Obtener enlace de descarga del archivo de la tarea",
+                "operationId": "downloadTarea",
+                "parameters": [
+                    {
+                        "name": "tarea",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/users": {
+            "get": {
+                "tags": [
+                    "Usuarios"
+                ],
+                "summary": "Listar usuarios",
+                "description": "Lista paginada de usuarios. Solo admin.",
+                "operationId": "indexUsers",
+                "parameters": [
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "description": "Número de página",
+                        "required": false,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "per_page",
+                        "in": "query",
+                        "description": "Usuarios por página",
+                        "required": false,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "role",
+                        "in": "query",
+                        "description": "admin, profesor o estudiante",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "count_only",
+                        "in": "query",
+                        "description": "Devolver solo el conteo",
+                        "required": false,
+                        "schema": {
+                            "type": "boolean"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "post": {
+                "tags": [
+                    "Usuarios"
+                ],
+                "summary": "Crear usuario",
+                "description": "Solo admin.",
+                "operationId": "storeUser",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "first_name",
+                                    "email",
+                                    "password",
+                                    "role_id"
+                                ],
+                                "properties": {
+                                    "first_name": {
+                                        "type": "string"
+                                    },
+                                    "last_name": {
+                                        "type": "string"
+                                    },
+                                    "email": {
+                                        "type": "string",
+                                        "format": "email"
+                                    },
+                                    "password": {
+                                        "description": "Mínimo 8 caracteres",
+                                        "type": "string"
+                                    },
+                                    "identification_number": {
+                                        "description": "Cédula o pasaporte",
+                                        "type": "string"
+                                    },
+                                    "phone": {
+                                        "type": "string"
+                                    },
+                                    "role_id": {
+                                        "type": "integer"
+                                    },
+                                    "section_id": {
+                                        "type": "integer"
+                                    },
+                                    "activo": {
+                                        "type": "boolean"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ErrorValidacion"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/me": {
+            "get": {
+                "tags": [
+                    "Usuarios"
+                ],
+                "summary": "Usuario actual",
+                "description": "Datos del usuario que inició sesión, con su rol y sección.",
+                "operationId": "me",
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/users/{user}": {
+            "get": {
+                "tags": [
+                    "Usuarios"
+                ],
+                "summary": "Ver usuario",
+                "description": "El admin ve a cualquiera; el resto solo lo que su Policy permite.",
+                "operationId": "showUser",
+                "parameters": [
+                    {
+                        "name": "user",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "put": {
+                "tags": [
+                    "Usuarios"
+                ],
+                "summary": "Actualizar usuario",
+                "description": "Solo admin.",
+                "operationId": "updateUser",
+                "parameters": [
+                    {
+                        "name": "user",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "first_name": {
+                                        "type": "string"
+                                    },
+                                    "last_name": {
+                                        "type": "string"
+                                    },
+                                    "email": {
+                                        "type": "string",
+                                        "format": "email"
+                                    },
+                                    "identification_number": {
+                                        "type": "string"
+                                    },
+                                    "phone": {
+                                        "type": "string"
+                                    },
+                                    "role_id": {
+                                        "type": "integer"
+                                    },
+                                    "section_id": {
+                                        "type": "integer"
+                                    },
+                                    "activo": {
+                                        "type": "boolean"
+                                    },
+                                    "password": {
+                                        "type": "string"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ErrorValidacion"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "delete": {
+                "tags": [
+                    "Usuarios"
+                ],
+                "summary": "Eliminar usuario",
+                "description": "Solo admin.",
+                "operationId": "destroyUser",
+                "parameters": [
+                    {
+                        "name": "user",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NoEncontrado"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/users/batch-assign-section": {
+            "patch": {
+                "tags": [
+                    "Usuarios"
+                ],
+                "summary": "Asignar sección en lote",
+                "description": "Solo admin. Máximo 200 usuarios por operación.",
+                "operationId": "batchAssignSection",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "user_ids",
+                                    "section_id"
+                                ],
+                                "properties": {
+                                    "user_ids": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "section_id": {
+                                        "type": "integer"
+                                    },
+                                    "force": {
+                                        "type": "boolean"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ErrorValidacion"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/users/batch-deactivate": {
+            "patch": {
+                "tags": [
+                    "Usuarios"
+                ],
+                "summary": "Desactivar usuarios en lote",
+                "description": "Solo admin. Máximo 200 usuarios por operación.",
+                "operationId": "batchDeactivate",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "user_ids"
+                                ],
+                                "properties": {
+                                    "user_ids": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "integer"
+                                        }
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ErrorValidacion"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/users/check-email": {
+            "get": {
+                "tags": [
+                    "Usuarios"
+                ],
+                "summary": "Comprobar si un correo está libre",
+                "description": "Solo admin. Se usa mientras se llena el formulario.",
+                "operationId": "checkEmail",
+                "parameters": [
+                    {
+                        "name": "email",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "email"
+                        }
+                    },
+                    {
+                        "name": "exclude_user_id",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ErrorValidacion"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/users/check-identification": {
+            "get": {
+                "tags": [
+                    "Usuarios"
+                ],
+                "summary": "Comprobar si una cédula o pasaporte está libre",
+                "description": "Solo admin. Ignora guiones y espacios.",
+                "operationId": "checkIdentification",
+                "parameters": [
+                    {
+                        "name": "number",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "exclude_user_id",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ErrorValidacion"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/roles": {
+            "get": {
+                "tags": [
+                    "Usuarios"
+                ],
+                "summary": "Listar roles",
+                "description": "Solo admin.",
+                "operationId": "indexRoles",
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/teachers": {
+            "get": {
+                "tags": [
+                    "Usuarios"
+                ],
+                "summary": "Listar profesores activos",
+                "description": "Solo admin.",
+                "operationId": "indexTeachers",
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/activity-logs": {
+            "get": {
+                "tags": [
+                    "Usuarios"
+                ],
+                "summary": "Listar registro de actividad",
+                "description": "Solo admin.",
+                "operationId": "indexActivityLogs",
+                "responses": {
+                    "200": {
+                        "description": "Operación correcta"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/NoAutenticado"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/SinPermiso"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
         }
-      }
     },
-    "/api/users/{user}": {
-      "get": {
-        "tags": ["Usuarios"],
-        "summary": "Ver usuario",
-        "description": "Retorna un usuario específico",
-        "security": [{"bearerAuth": []}],
-        "parameters": [
-          {"name": "user", "in": "path", "required": true, "schema": {"type": "integer"}}
-        ],
-        "responses": {
-          "200": {"description": "Datos del usuario"},
-          "401": {"description": "No autenticado"},
-          "404": {"description": "Usuario no encontrado"}
-        }
-      },
-      "put": {
-        "tags": ["Usuarios"],
-        "summary": "Actualizar usuario",
-        "description": "Actualiza un usuario. Solo admin.",
-        "security": [{"bearerAuth": []}],
-        "parameters": [
-          {"name": "user", "in": "path", "required": true, "schema": {"type": "integer"}}
-        ],
-        "responses": {
-          "200": {"description": "Usuario actualizado"},
-          "401": {"description": "No autenticado"},
-          "403": {"description": "Sin permisos"},
-          "422": {"description": "Error de validación"}
-        }
-      },
-      "delete": {
-        "tags": ["Usuarios"],
-        "summary": "Eliminar usuario",
-        "description": "Elimina un usuario. Solo admin.",
-        "security": [{"bearerAuth": []}],
-        "parameters": [
-          {"name": "user", "in": "path", "required": true, "schema": {"type": "integer"}}
-        ],
-        "responses": {
-          "200": {"description": "Usuario eliminado"},
-          "401": {"description": "No autenticado"},
-          "403": {"description": "Sin permisos"}
-        }
-      }
-    },
-    "/api/roles": {
-      "get": {
-        "tags": ["Roles"],
-        "summary": "Listar roles",
-        "description": "Retorna todos los roles disponibles",
-        "security": [{"bearerAuth": []}],
-        "responses": {
-          "200": {"description": "Lista de roles"}
-        }
-      }
-    },
-    "/api/school-years": {
-      "get": {
-        "tags": ["AnosLectivos"],
-        "summary": "Listar años lectivos",
-        "responses": {
-          "200": {"description": "Lista de años lectivos"}
-        }
-      },
-      "post": {
-        "tags": ["AnosLectivos"],
-        "summary": "Crear año lectivo",
-        "security": [{"bearerAuth": []}],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": ["name", "start_date", "end_date"],
+    "components": {
+        "schemas": {
+            "User": {
                 "properties": {
-                  "name": {"type": "string"},
-                  "start_date": {"type": "string", "format": "date"},
-                  "end_date": {"type": "string", "format": "date"}
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {"description": "Año lectivo creado"},
-          "401": {"description": "No autenticado"},
-          "403": {"description": "Sin permisos"}
-        }
-      }
-    },
-    "/api/grades": {
-      "get": {
-        "tags": ["Grados"],
-        "summary": "Listar grados",
-        "responses": {
-          "200": {"description": "Lista de grados"}
-        }
-      },
-      "post": {
-        "tags": ["Grados"],
-        "summary": "Crear grado",
-        "security": [{"bearerAuth": []}],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": ["name", "school_year_id"],
+                    "id": {
+                        "description": "Datos generales de la documentación Swagger (OpenAPI) y piezas reutilizables.\n\nEste archivo solo contiene documentación escrita como atributos de PHP 8\n(#[OA\\...]); no tiene código que se ejecute. Las respuestas de error se\ndefinen una sola vez aquí y los demás archivos de esta carpeta las usan con\nref: '#/components/responses/<Nombre>'.\n\nPor qué atributos y no comentarios \"@OA\\...\": la versión instalada de\nswagger-php (6.x) solo lee los comentarios si además se instala el paquete\ndoctrine/annotations. Los atributos funcionan sin agregar dependencias.",
+                        "type": "integer"
+                    },
+                    "first_name": {
+                        "type": "string"
+                    },
+                    "last_name": {
+                        "type": "string"
+                    },
+                    "email": {
+                        "type": "string",
+                        "format": "email"
+                    },
+                    "identification_number": {
+                        "type": "string"
+                    },
+                    "phone": {
+                        "type": "string"
+                    },
+                    "role": {
+                        "type": "object"
+                    },
+                    "activo": {
+                        "type": "boolean"
+                    },
+                    "section": {
+                        "type": "object"
+                    }
+                },
+                "type": "object"
+            },
+            "ErrorResponse": {
                 "properties": {
-                  "name": {"type": "string"},
-                  "school_year_id": {"type": "integer"},
-                  "order": {"type": "integer"}
-                }
-              }
+                    "message": {
+                        "type": "string",
+                        "example": "Los datos enviados no son válidos."
+                    },
+                    "errors": {
+                        "type": "object",
+                        "example": {
+                            "campo": [
+                                "El campo es obligatorio."
+                            ]
+                        }
+                    }
+                },
+                "type": "object"
             }
-          }
         },
         "responses": {
-          "201": {"description": "Grado creado"},
-          "401": {"description": "No autenticado"},
-          "403": {"description": "Sin permisos"}
-        }
-      }
-    },
-    "/api/sections": {
-      "get": {
-        "tags": ["Secciones"],
-        "summary": "Listar secciones",
-        "responses": {
-          "200": {"description": "Lista de secciones"}
-        }
-      },
-      "post": {
-        "tags": ["Secciones"],
-        "summary": "Crear sección",
-        "security": [{"bearerAuth": []}],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": ["name", "grade_id"],
-                "properties": {
-                  "name": {"type": "string"},
-                  "grade_id": {"type": "integer"},
-                  "max_capacity": {"type": "integer"}
+            "NoAutenticado": {
+                "description": "No autenticado: falta el token o ya no es válido",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/ErrorResponse"
+                        }
+                    }
                 }
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {"description": "Sección creada"},
-          "401": {"description": "No autenticado"},
-          "403": {"description": "Sin permisos"}
-        }
-      }
-    },
-    "/api/subjects": {
-      "get": {
-        "tags": ["Materias"],
-        "summary": "Listar materias",
-        "responses": {
-          "200": {"description": "Lista de materias"}
-        }
-      },
-      "post": {
-        "tags": ["Materias"],
-        "summary": "Crear materia",
-        "security": [{"bearerAuth": []}],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": ["name", "grade_id", "profesor_id"],
-                "properties": {
-                  "name": {"type": "string"},
-                  "grade_id": {"type": "integer"},
-                  "profesor_id": {"type": "integer"},
-                  "description": {"type": "string"}
+            },
+            "SinPermiso": {
+                "description": "Sin permisos: el rol o el usuario no tiene acceso a este recurso",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/ErrorResponse"
+                        }
+                    }
                 }
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {"description": "Materia creada"},
-          "401": {"description": "No autenticado"},
-          "403": {"description": "Sin permisos"}
-        }
-      }
-    },
-    "/api/class-schedules": {
-      "get": {
-        "tags": ["Horarios"],
-        "summary": "Listar horarios",
-        "security": [{"bearerAuth": []}],
-        "responses": {
-          "200": {"description": "Lista de horarios"}
-        }
-      },
-      "post": {
-        "tags": ["Horarios"],
-        "summary": "Crear horario",
-        "security": [{"bearerAuth": []}],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": ["subject_id", "section_id", "day_of_week", "start_time", "end_time"],
-                "properties": {
-                  "subject_id": {"type": "integer"},
-                  "section_id": {"type": "integer"},
-                  "day_of_week": {"type": "integer"},
-                  "start_time": {"type": "string"},
-                  "end_time": {"type": "string"}
+            },
+            "NoEncontrado": {
+                "description": "No encontrado",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/ErrorResponse"
+                        }
+                    }
                 }
-              }
+            },
+            "ErrorValidacion": {
+                "description": "Error de validación: revise el objeto errors",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "DemasiadasPeticiones": {
+                "description": "Demasiadas peticiones: espere un minuto",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/ErrorResponse"
+                        }
+                    }
+                }
             }
-          }
         },
-        "responses": {
-          "201": {"description": "Horario creado"},
-          "401": {"description": "No autenticado"},
-          "403": {"description": "Sin permisos"}
+        "securitySchemes": {
+            "bearerAuth": {
+                "type": "http",
+                "description": "Token de Sanctum obtenido en POST /api/login",
+                "scheme": "bearer"
+            }
         }
-      }
     },
-    "/api/teachers": {
-      "get": {
-        "tags": ["Profesores"],
-        "summary": "Listar profesores",
-        "security": [{"bearerAuth": []}],
-        "responses": {
-          "200": {"description": "Lista de profesores"}
+    "tags": [
+        {
+            "name": "Autenticación",
+            "description": "Inicio y cierre de sesión con token de Sanctum."
+        },
+        {
+            "name": "Cursos",
+            "description": "Un curso es una materia dictada en una sección durante un año lectivo. Agrupa módulos, tareas y notas."
+        },
+        {
+            "name": "Entregas",
+            "description": "Entregas de los estudiantes y su calificación."
+        },
+        {
+            "name": "Estructura académica",
+            "description": "Años lectivos, grados, secciones y materias. Consultar: cualquier usuario con sesión. Crear, editar y eliminar: solo admin."
+        },
+        {
+            "name": "Horarios",
+            "description": "Horarios de clase. Cada horario (materia + sección) pertenece a un curso."
+        },
+        {
+            "name": "Matrícula y promoción",
+            "description": "Matrícula de estudiantes y paso al siguiente grado. Solo admin."
+        },
+        {
+            "name": "Módulos",
+            "description": "Módulos (semanas o unidades) de un curso y sus materiales. Crear y editar: solo el profesor del curso."
+        },
+        {
+            "name": "Notas",
+            "description": "Parciales, parámetros de evaluación y resumen de notas."
+        },
+        {
+            "name": "Tareas",
+            "description": "Tareas de un módulo. Crear y editar: solo el profesor del curso."
+        },
+        {
+            "name": "Usuarios",
+            "description": "Gestión de usuarios (admin) y perfil propio."
         }
-      }
-    },
-    "/api/activity-logs": {
-      "get": {
-        "tags": ["Logs"],
-        "summary": "Listar logs de actividad",
-        "security": [{"bearerAuth": []}],
-        "responses": {
-          "200": {"description": "Lista de logs"}
-        }
-      }
-    }
-  }
+    ]
 }

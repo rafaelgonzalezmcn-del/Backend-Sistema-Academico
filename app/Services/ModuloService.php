@@ -16,18 +16,63 @@ class ModuloService
     /**
      * Módulos de un curso (materia + sección) con sus materiales
      */
-    public function getByCurso(Curso $curso): array
+    /**
+     * Módulos del curso con sus materiales y sus tareas, en pocas consultas.
+     *
+     * Hallazgo AR-1: antes el aula pedía las tareas de cada módulo y las
+     * entregas de cada tarea por separado (unas 50 peticiones en un curso
+     * normal). Ahora todo llega aquí:
+     * - al estudiante, cada tarea con SU entrega (una sola consulta para todas);
+     * - al profesor y al admin, cada tarea con el resumen de entregas
+     *   (entregados / total de estudiantes de la sección).
+     */
+    public function getByCurso(Curso $curso, ?User $usuario = null): array
     {
-        $modulos = Modulo::with(['materiales' => function ($query) {
-            $query->orderBy('created_at', 'desc');
-        }])->where('curso_id', $curso->id)
+        $modulos = Modulo::with([
+            'materiales' => fn ($query) => $query->orderBy('created_at', 'desc'),
+            'tareas' => fn ($query) => $query->orderBy('fecha_limite', 'asc')->withCount('entregas'),
+        ])->where('curso_id', $curso->id)
           ->orderBy('created_at', 'asc')
           ->get();
+
+        if ($usuario) {
+            $this->completarTareas($curso, $modulos->flatMap->tareas, $usuario);
+        }
 
         return [
             'data' => $modulos,
             'materia' => $curso->subject,
         ];
+    }
+
+    /** Agrega a cada tarea lo que necesita ver ese usuario en el aula. */
+    private function completarTareas(Curso $curso, $tareas, User $usuario): void
+    {
+        if ($tareas->isEmpty()) {
+            return;
+        }
+
+        if (AccesoCurso::esEstudiante($usuario)) {
+            $entregas = \App\Models\Entrega::whereIn('tarea_id', $tareas->pluck('id'))
+                ->where('estudiante_id', $usuario->id)
+                ->get()
+                ->keyBy('tarea_id');
+
+            foreach ($tareas as $tarea) {
+                $tarea->setRelation('entregaDelEstudiante', $entregas->get($tarea->id));
+            }
+            return;
+        }
+
+        $totalEstudiantes = AccesoCurso::estudiantes($curso)->count();
+        foreach ($tareas as $tarea) {
+            // Mismo cálculo que GET /entregas/{tarea} (meta.resumen)
+            $tarea->resumen_entregas = [
+                'total_estudiantes' => $totalEstudiantes,
+                'total_entregados' => $tarea->entregas_count,
+                'total_faltan' => $totalEstudiantes - $tarea->entregas_count,
+            ];
+        }
     }
 
     /**

@@ -46,4 +46,16 @@ class SectionPolicy
     {
         return $user->isAdmin();
     }
+
+    /**
+     * Ver la lista de estudiantes (nombre y correo) de la sección: el admin y
+     * los profesores que dictan en ella. Antes estaba en SectionController (AR-6).
+     */
+    public function verEstudiantes(User $user, Section $section): bool
+    {
+        return $user->isAdmin()
+            || ($user->isTeacher() && \App\Models\ClassSchedule::where('section_id', $section->id)
+                ->where('teacher_id', $user->id)
+                ->exists());
+    }
 }

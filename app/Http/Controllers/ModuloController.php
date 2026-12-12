@@ -39,12 +39,10 @@ class ModuloController extends Controller
 
         // Tiene acceso a la materia pero en varias secciones: debe decir cuál
         if (!$sectionId && $this->moduloService->canAccessMateria($user, $materiaId)) {
-            return [null, response()->json([
-                'message' => 'Esta materia se dicta en varias secciones. Indica la sección (section_id).',
-            ], 422)];
+            return [null, $this->error('Esta materia se dicta en varias secciones. Indica la sección (section_id).', 422)];
         }
 
-        return [null, response()->json(['message' => 'No tienes acceso a esta materia'], 403)];
+        return [null, $this->error('No tienes acceso a esta materia', 403)];
     }
 
     /**
@@ -55,7 +53,7 @@ class ModuloController extends Controller
     public function index(int $materiaId)
     {
         if (!Subject::whereKey($materiaId)->exists()) {
-            return response()->json(['message' => 'Materia no encontrada'], 404);
+            return $this->error('Materia no encontrada', 404);
         }
 
         $sectionId = request()->integer('section_id') ?: null;
@@ -75,7 +73,7 @@ class ModuloController extends Controller
     public function indexCurso(Curso $curso)
     {
         if (!AccesoCurso::puedeVer(request()->user(), $curso)) {
-            return response()->json(['message' => 'No tienes acceso a este curso'], 403);
+            return $this->error('No tienes acceso a este curso', 403);
         }
 
         return $this->respuestaModulos($curso);
@@ -86,7 +84,7 @@ class ModuloController extends Controller
     {
         $user = request()->user();
         $curso->loadMissing('subject:id,name');
-        $result = $this->moduloService->getByCurso($curso);
+        $result = $this->moduloService->getByCurso($curso, $user);
 
         // Secciones donde el profesor es titular de esta materia
         // (permite cambiar de paralelo desde el aula)
@@ -106,9 +104,7 @@ class ModuloController extends Controller
                 ])->values()->toArray();
         }
 
-        return response()->json([
-            'data' => ModuloResource::collection($result['data'])->resolve(),
-            'meta' => [
+        return $this->success(ModuloResource::collection($result['data'])->resolve(), null, [
                 'materia' => [
                     'id' => $curso->subject->id,
                     'name' => $curso->subject->name,
@@ -119,8 +115,7 @@ class ModuloController extends Controller
                     'estado' => $curso->estado,
                 ],
                 'sections' => $sections,
-            ],
-        ]);
+            ]);
     }
 
     /**
@@ -155,24 +150,22 @@ class ModuloController extends Controller
     private function crearEnCurso(StoreModuloRequest $request, Curso $curso)
     {
         if (!AccesoCurso::puedeModificar($request->user(), $curso)) {
-            return response()->json(['message' => 'No tienes acceso a esta materia'], 403);
+            return $this->error('No tienes acceso a esta materia', 403);
         }
 
         $validated = $request->validated();
 
         if ($this->moduloService->nombreRepetido($curso, $validated['nombre'])) {
-            return response()->json([
-                'message' => 'Ya existe un módulo con ese nombre en este curso',
-                'errors' => ['nombre' => ['Ya existe un módulo con ese nombre en este curso']],
-            ], 422);
+            return $this->error(
+                'Ya existe un módulo con ese nombre en este curso',
+                422,
+                ['nombre' => ['Ya existe un módulo con ese nombre en este curso']]
+            );
         }
 
         $modulo = $this->moduloService->create($validated, $curso);
 
-        return response()->json([
-            'message' => 'Módulo creado correctamente',
-            'data' => new ModuloResource($modulo)
-        ], 201);
+        return $this->created(new ModuloResource($modulo), 'Módulo creado correctamente');
     }
 
     /**
@@ -182,25 +175,23 @@ class ModuloController extends Controller
     public function update(UpdateModuloRequest $request, Modulo $modulo)
     {
         if (!AccesoCurso::puedeModificarModulo($request->user(), $modulo)) {
-            return response()->json(['message' => 'No tienes acceso a este módulo'], 403);
+            return $this->error('No tienes acceso a este módulo', 403);
         }
 
         $validated = $request->validated();
 
         if (isset($validated['nombre']) && $modulo->curso
             && $this->moduloService->nombreRepetido($modulo->curso, $validated['nombre'], $modulo->id)) {
-            return response()->json([
-                'message' => 'Ya existe un módulo con ese nombre en este curso',
-                'errors' => ['nombre' => ['Ya existe un módulo con ese nombre en este curso']],
-            ], 422);
+            return $this->error(
+                'Ya existe un módulo con ese nombre en este curso',
+                422,
+                ['nombre' => ['Ya existe un módulo con ese nombre en este curso']]
+            );
         }
 
         $modulo = $this->moduloService->update($modulo, $validated);
 
-        return response()->json([
-            'message' => 'Módulo actualizado correctamente',
-            'data' => new ModuloResource($modulo)
-        ]);
+        return $this->success(new ModuloResource($modulo), 'Módulo actualizado correctamente');
     }
 
     /**
@@ -210,7 +201,7 @@ class ModuloController extends Controller
     public function destroy(Modulo $modulo)
     {
         if (!AccesoCurso::puedeModificarModulo(request()->user(), $modulo)) {
-            return response()->json(['message' => 'No tienes acceso a este módulo'], 403);
+            return $this->error('No tienes acceso a este módulo', 403);
         }
 
         $tieneTareas = DB::table('tareas')
@@ -218,14 +209,12 @@ class ModuloController extends Controller
             ->exists();
 
         if ($tieneTareas) {
-            return response()->json([
-                'message' => 'No puedes eliminar el módulo porque tiene tareas asociadas. Elimina las tareas primero.'
-            ], 409);
+            return $this->error('No puedes eliminar el módulo porque tiene tareas asociadas. Elimina las tareas primero.', 409);
         }
 
         $this->moduloService->delete($modulo);
 
-        return response()->json(['message' => 'Módulo eliminado correctamente']);
+        return $this->success(null, 'Módulo eliminado correctamente');
     }
 
     /**
@@ -239,7 +228,7 @@ class ModuloController extends Controller
         // "curso cerrado" (409) no se convierta en un error 500.
         $user = request()->user();
         if (!AccesoCurso::puedeModificarModulo($user, $modulo)) {
-            return response()->json(['message' => 'No tienes acceso a esta materia'], 403);
+            return $this->error('No tienes acceso a esta materia', 403);
         }
 
         try {
@@ -247,14 +236,11 @@ class ModuloController extends Controller
 
             $material = $this->materialService->upload($modulo, $user, $validated);
 
-            return response()->json([
-                'message' => 'Material subido correctamente',
-                'data' => new MaterialResource($material->load('usuario'))
-            ], 201);
+            return $this->created(new MaterialResource($material->load('usuario')), 'Material subido correctamente');
 
         } catch (\Exception $e) {
             Log::error('Error en uploadMaterial: ' . $e->getMessage());
-            return response()->json(['message' => 'Error al subir el material'], 500);
+            return $this->error('Error al subir el material', 500);
         }
     }
 
@@ -270,11 +256,11 @@ class ModuloController extends Controller
         try {
             $this->materialService->delete($material);
 
-            return response()->json(['message' => 'Material eliminado correctamente']);
+            return $this->success(null, 'Material eliminado correctamente');
 
         } catch (\Exception $e) {
             Log::error('Error en destroyMaterial: ' . $e->getMessage());
-            return response()->json(['message' => 'Error al eliminar el material'], 500);
+            return $this->error('Error al eliminar el material', 500);
         }
     }
 
@@ -291,7 +277,7 @@ class ModuloController extends Controller
             $result = $this->materialService->getDownloadInfo($material);
 
             if (!$result['success']) {
-                return response()->json(['message' => $result['message']], 404);
+                return $this->error($result['message'], 404);
             }
 
             return $this->success([
@@ -301,7 +287,7 @@ class ModuloController extends Controller
 
         } catch (\Exception $e) {
             Log::error('Error en downloadMaterial: ' . $e->getMessage());
-            return response()->json(['message' => 'Error al descargar el material'], 500);
+            return $this->error('Error al descargar el material', 500);
         }
     }
 }

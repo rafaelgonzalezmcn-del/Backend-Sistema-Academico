@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\IndexClassScheduleRequest;
 use App\Models\ClassSchedule;
 use App\Http\Requests\StoreClassScheduleRequest;
 use App\Http\Requests\UpdateClassScheduleRequest;
@@ -21,7 +22,7 @@ class ClassScheduleController extends Controller
      * GET /class-schedules
      * Listar todos los horarios
      */
-    public function index(Request $request)
+    public function index(IndexClassScheduleRequest $request)
     {
         // Para count_only, permitir cualquier usuario autenticado
         if ($request->has('count_only')) {
@@ -29,7 +30,7 @@ class ClassScheduleController extends Controller
             $user = Auth::user();
             
             // Si es profesor, solo contar sus horarios
-            if ($user->role && $user->role->name === 'profesor') {
+            if ($user->isTeacher()) {
                 $query->where('teacher_id', $user->id);
             }
             
@@ -50,10 +51,6 @@ class ClassScheduleController extends Controller
         // cortar en páginas): la pantalla de horarios los necesita completos.
         // Antes siempre se devolvían solo los primeros 15.
         if ($request->filled('section_id') || $request->filled('school_year_id')) {
-            $request->validate([
-                'section_id' => 'nullable|integer|exists:sections,id',
-                'school_year_id' => 'nullable|integer|exists:school_years,id',
-            ]);
 
             $todos = $query
                 ->when($request->filled('section_id'), fn ($q) => $q->where('section_id', $request->integer('section_id')))
@@ -65,23 +62,17 @@ class ClassScheduleController extends Controller
                 ->orderBy('start_time')
                 ->get();
 
-            return response()->json([
-                'data' => ClassScheduleResource::collection($todos)->resolve(),
-                'meta' => ['total' => $todos->count()],
-            ]);
+            return $this->success(ClassScheduleResource::collection($todos)->resolve(), null, ['total' => $todos->count()]);
         }
 
         $schedules = $query->paginate(\App\Support\Paginacion::porPagina($request->query('per_page'), 15));
         
-        return response()->json([
-            'data' => ClassScheduleResource::collection($schedules)->resolve(),
-            'meta' => [
+        return $this->success(ClassScheduleResource::collection($schedules)->resolve(), null, [
                 'current_page' => $schedules->currentPage(),
                 'last_page' => $schedules->lastPage(),
                 'total' => $schedules->total(),
                 'per_page' => $schedules->perPage(),
-            ],
-        ]);
+            ]);
     }
 
     /**
@@ -94,7 +85,7 @@ class ClassScheduleController extends Controller
 
         // Si es profesor, solo mostrar sus horarios
         $user = Auth::user();
-        if ($user->role && $user->role->name === 'profesor') {
+        if ($user->isTeacher()) {
             $query->where('teacher_id', $user->id);
         }
 
@@ -112,14 +103,11 @@ class ClassScheduleController extends Controller
             
             $schedule = $this->scheduleService->create($request->validated());
 
-            return response()->json([
-                'data' => new ClassScheduleResource($schedule),
-                'message' => 'Horario creado correctamente'
-            ], 201);
+            return $this->created(new ClassScheduleResource($schedule), 'Horario creado correctamente');
 
         } catch (\Exception $e) {
             Log::error('Error guardando horario: ' . $e->getMessage());
-            return response()->json(['message' => \App\Support\MensajeError::seguro($e, 'No se pudo guardar el horario. Revisa los datos e intenta de nuevo.')], 422);
+            return $this->error(\App\Support\MensajeError::seguro($e, 'No se pudo guardar el horario. Revisa los datos e intenta de nuevo.'), 422);
         }
     }
 
@@ -131,9 +119,7 @@ class ClassScheduleController extends Controller
     {
         $this->authorize('view', $classSchedule);
         
-        return response()->json([
-            'data' => new ClassScheduleResource($classSchedule->load(['teacher', 'subject', 'section', 'schoolYear']))
-        ]);
+        return $this->success(new ClassScheduleResource($classSchedule->load(['teacher', 'subject', 'section', 'schoolYear'])));
     }
 
     /**
@@ -147,14 +133,11 @@ class ClassScheduleController extends Controller
             
             $schedule = $this->scheduleService->update($classSchedule, $request->validated());
 
-            return response()->json([
-                'data' => new ClassScheduleResource($schedule),
-                'message' => 'Horario actualizado correctamente'
-            ]);
+            return $this->success(new ClassScheduleResource($schedule), 'Horario actualizado correctamente');
 
         } catch (\Exception $e) {
             Log::error('Error actualizando horario: ' . $e->getMessage());
-            return response()->json(['message' => \App\Support\MensajeError::seguro($e, 'No se pudo guardar el horario. Revisa los datos e intenta de nuevo.')], 422);
+            return $this->error(\App\Support\MensajeError::seguro($e, 'No se pudo guardar el horario. Revisa los datos e intenta de nuevo.'), 422);
         }
     }
 
@@ -169,10 +152,10 @@ class ClassScheduleController extends Controller
             
             $this->scheduleService->delete($classSchedule);
 
-            return response()->json(['message' => 'Horario eliminado correctamente']);
+            return $this->success(null, 'Horario eliminado correctamente');
         } catch (\Exception $e) {
             Log::error('Error eliminando horario: ' . $e->getMessage());
-            return response()->json(['message' => 'Error al eliminar el horario'], 500);
+            return $this->error('Error al eliminar el horario', 500);
         }
     }
 
@@ -185,7 +168,7 @@ class ClassScheduleController extends Controller
         $schoolYearId = request()->query('school_year_id');
         $result = $this->scheduleService->getSectionSchedule($id, $schoolYearId);
         
-        return response()->json($result);
+        return $this->desdeServicio($result);
     }
 
     /**
@@ -197,7 +180,7 @@ class ClassScheduleController extends Controller
         $schoolYearId = request()->query('school_year_id');
         $result = $this->scheduleService->getTeacherSchedule($id, $schoolYearId);
         
-        return response()->json($result);
+        return $this->desdeServicio($result);
     }
 
     /**
@@ -219,19 +202,17 @@ class ClassScheduleController extends Controller
             $user = Auth::user();
 
             if (!$user->role) {
-                return response()->json([
-                    'message' => 'El usuario no tiene un rol asignado'
-                ], 403);
+                return $this->error('El usuario no tiene un rol asignado', 403);
             }
 
             $schoolYearId = request()->query('school_year_id');
             $result = $this->scheduleService->getMySchedule($user, $schoolYearId);
 
-            return response()->json($result);
+            return $this->desdeServicio($result);
 
         } catch (\Exception $e) {
             Log::error('Error consultando my-schedule: ' . $e->getMessage());
-            return response()->json(['message' => \App\Support\MensajeError::seguro($e, 'No se pudo consultar el horario.')], 400);
+            return $this->error(\App\Support\MensajeError::seguro($e, 'No se pudo consultar el horario.'), 400);
         }
     }
 }

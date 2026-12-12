@@ -28,15 +28,12 @@ class SectionController extends Controller
 
         $sections = $this->sectionService->index($request->all());
         
-        return response()->json([
-            'data' => SectionResource::collection($sections)->resolve(),
-            'meta' => [
+        return $this->success(SectionResource::collection($sections)->resolve(), null, [
                 'current_page' => $sections->currentPage(),
                 'last_page' => $sections->lastPage(),
                 'total' => $sections->total(),
                 'per_page' => $sections->perPage(),
-            ],
-        ]);
+            ]);
     }
 
     /**
@@ -48,14 +45,9 @@ class SectionController extends Controller
 
         try {
             $section = $this->sectionService->create($request->validated());
-            return response()->json([
-                'data' => new SectionResource($section),
-                'message' => 'Sección creada correctamente'
-            ], 201);
+            return $this->created(new SectionResource($section), 'Sección creada correctamente');
         } catch (\Exception $e) {
-            return response()->json([
-                'message' => \App\Support\MensajeError::seguro($e, 'No se pudo guardar la sección.')
-            ], 422);
+            return $this->error(\App\Support\MensajeError::seguro($e, 'No se pudo guardar la sección.'), 422);
         }
     }
 
@@ -68,18 +60,11 @@ class SectionController extends Controller
 
         // La lista de estudiantes (nombre y correo) solo la ven el admin y
         // los profesores que dictan en esta sección
-        $user = request()->user();
-        $puedeVerEstudiantes = $user->isAdmin() || ($user->isTeacher()
-            && \App\Models\ClassSchedule::where('section_id', $section->id)
-                ->where('teacher_id', $user->id)->exists());
-
-        if (!$puedeVerEstudiantes) {
+        if (request()->user()->cannot('verEstudiantes', $section)) {
             $section->unsetRelation('students');
         }
 
-        return response()->json([
-            'data' => new SectionResource($section)
-        ]);
+        return $this->success(new SectionResource($section));
     }
 
     /**
@@ -91,14 +76,9 @@ class SectionController extends Controller
 
         try {
             $section = $this->sectionService->update($section, $request->validated());
-            return response()->json([
-                'data' => new SectionResource($section),
-                'message' => 'Sección actualizada correctamente'
-            ]);
+            return $this->success(new SectionResource($section), 'Sección actualizada correctamente');
         } catch (\Exception $e) {
-            return response()->json([
-                'message' => \App\Support\MensajeError::seguro($e, 'No se pudo guardar la sección.')
-            ], 422);
+            return $this->error(\App\Support\MensajeError::seguro($e, 'No se pudo guardar la sección.'), 422);
         }
     }
 
@@ -111,6 +91,6 @@ class SectionController extends Controller
 
         $this->sectionService->delete($section);
 
-        return response()->json(['message' => 'Sección eliminada correctamente']);
+        return $this->success(null, 'Sección eliminada correctamente');
     }
 }

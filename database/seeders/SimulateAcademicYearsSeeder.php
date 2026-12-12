@@ -10,15 +10,30 @@ use Carbon\Carbon;
 class SimulateAcademicYearsSeeder extends Seeder
 {
     /**
-     * Simulación de 3 años lectivos completos para demostrar el sistema académico.
-     * 
-     * AÑO 1: 2023-2024 (grade_order: 1)
-     * AÑO 2: 2024-2025 (grade_order: 2)
-     * AÑO 3: 2025-2026 (grade_order: 3) - año activo
+     * Simulación de 3 años lectivos para demostrar el sistema académico.
+     *
+     * AÑO 1 y AÑO 2: años anteriores, con cursos cerrados y notas en el historial.
+     * AÑO 3: año activo (el actual), con cursos abiertos, módulos y tareas.
+     *
+     * Uso (sobre una base vacía, porque usa ids fijos):
+     *   php artisan migrate:fresh --seed
+     *   php artisan db:seed --class=SimulateAcademicYearsSeeder
+     *
+     * Actualizado en diciembre de 2026: antes insertaba módulos con
+     * "materia_id" (columna eliminada en la etapa 4) y fallaba; además usaba
+     * días numéricos y fechas de 2023-2025.
      */
     public function run(): void
     {
         $this->command->info('🎓 Iniciando simulación de 3 años lectivos...');
+
+        // Quién figura como el que cerró los cursos: el administrador.
+        // Se busca por rol porque su id no siempre es 1 (por ejemplo, en las pruebas).
+        $adminId = DB::table('users')
+            ->where('role_id', DB::table('roles')->where('name', 'admin')->value('id'))
+            ->orderBy('id')
+            ->value('id');
+
         
         // ============================================
         // FASE 1: ESTRUCTURA BASE
@@ -27,11 +42,22 @@ class SimulateAcademicYearsSeeder extends Seeder
         $this->command->info('📚 Creando estructura base (años, grados, materias)...');
         
         // Años lectivos
-        $years = [
-            ['id' => 1, 'name' => '2023-2024', 'grade_order' => 1, 'start_date' => '2023-03-01', 'end_date' => '2023-12-15', 'active' => false],
-            ['id' => 2, 'name' => '2024-2025', 'grade_order' => 2, 'start_date' => '2024-03-01', 'end_date' => '2024-12-15', 'active' => false],
-            ['id' => 3, 'name' => '2025-2026', 'grade_order' => 3, 'start_date' => '2025-03-01', 'end_date' => '2025-12-15', 'active' => true],
-        ];
+        // Fechas relativas a hoy: el año 3 es el año en curso, así se pueden
+        // crear tareas (la fecha límite no puede pasar del fin del año lectivo)
+        $inicioActual = now()->subMonths(3)->startOfMonth();
+        $years = [];
+        for ($i = 1; $i <= 3; $i++) {
+            $inicio = $inicioActual->copy()->subYears(3 - $i);
+            $fin = $inicio->copy()->addMonths(10)->subDay();
+            $years[] = [
+                'id' => $i,
+                'name' => $inicio->year . '-' . ($inicio->year + 1),
+                'grade_order' => $i,
+                'start_date' => $inicio->toDateString(),
+                'end_date' => $fin->toDateString(),
+                'active' => $i === 3,
+            ];
+        }
         
         foreach ($years as $year) {
             DB::table('school_years')->updateOrInsert(['id' => $year['id']], $year);
@@ -172,7 +198,7 @@ class SimulateAcademicYearsSeeder extends Seeder
                         'section_id' => $sectionId,
                         'subject_id' => $subjectId,
                         'teacher_id' => $profesores[($gradeId - 1 + $subjectIndex) % count($profesores)],
-                        'day' => ($subjectIndex + 1),
+                        'day' => ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes'][$subjectIndex],
                         'start_time' => sprintf('%02d:00', 7 + $subjectIndex),
                         'end_time' => sprintf('%02d:00', 8 + $subjectIndex),
                     ]);
@@ -183,6 +209,19 @@ class SimulateAcademicYearsSeeder extends Seeder
         
         $totalSchedules = $scheduleId - 1;
         $this->command->info("   Creados {$totalSchedules} horarios");
+
+        // Cada materia + sección es un curso (con su profesor titular).
+        // Los inserts directos no disparan los eventos del modelo, por eso
+        // los cursos se crean y enlazan aquí.
+        foreach (DB::table('class_schedules')->get() as $horario) {
+            $curso = \App\Models\Curso::obtenerOCrear(
+                (int) $horario->subject_id,
+                (int) $horario->section_id,
+                (int) $horario->teacher_id
+            );
+            DB::table('class_schedules')->where('id', $horario->id)->update(['curso_id' => $curso->id]);
+        }
+        $this->command->info('   Creados ' . \App\Models\Curso::count() . ' cursos (materia + sección)');
         
         // ============================================
         // FASE 5: ESTUDIANTES
@@ -374,58 +413,38 @@ class SimulateAcademicYearsSeeder extends Seeder
         
         $this->command->info('📝 Creando módulos, parciales y tareas...');
         
-        $moduloId = 1;
-        $parcialId = 1;
-        $tareaId = 1;
-        
-        // Por cada materia (1-5), crear módulos y tareas
-        for ($subjectId = 1; $subjectId <= 5; $subjectId++) {
-            // 3 módulos por materia
+        // Solo los cursos del año activo tienen contenido (los de años
+        // anteriores quedan cerrados con sus notas en el historial).
+        $parciales = app(\App\Services\ParcialService::class);
+        $cursosActivos = \App\Models\Curso::whereHas('section', fn ($q) => $q->where('school_year_id', 3))->get();
+
+        foreach ($cursosActivos as $curso) {
             for ($m = 1; $m <= 3; $m++) {
-                $moduloId = DB::table('modulos')->insertGetId([
-                    'nombre' => 'Módulo ' . $m . ' - Materia ' . $subjectId,
+                $modulo = \App\Models\Modulo::create([
+                    'nombre' => 'Semana ' . $m,
                     'descripcion' => 'Unidad ' . $m . ' del curso',
-                    'materia_id' => $subjectId,
+                    'curso_id' => $curso->id,
                 ]);
-                
-                // 2 parciales por módulo
-                for ($p = 1; $p <= 2; $p++) {
-                    $parcialId = DB::table('parciales')->insertGetId([
-                        'nombre' => 'Parcial ' . $p,
-                        'numero' => $p,
-                        'modulo_id' => $moduloId,
-                        'nota_maxima' => 100,
-                    ]);
-                    
-                    // 1 tarea por parcial (para cada sección)
-                    for ($yearId = 1; $yearId <= 3; $yearId++) {
-                        $startSec = ($yearId - 1) * 10 + 1;
-                        $endSec = $yearId * 10;
-                        
-                        for ($secId = $startSec; $secId <= $endSec; $secId++) {
-                            // Verificar que la materia esté en esta sección
-                            $hasSchedule = DB::table('class_schedules')
-                                ->where('section_id', $secId)
-                                ->where('subject_id', $subjectId)
-                                ->exists();
-                            
-                            if ($hasSchedule) {
-                                $tareaId = DB::table('tareas')->insertGetId([
-                                    'titulo' => 'Tarea ' . $p . ' - Módulo ' . $m,
-                                    'descripcion' => 'Ejercicios del parcial ' . $p,
-                                    'puntaje_maximo' => 10,
-                                    'modulo_id' => $moduloId,
-                                    'parcial_id' => $parcialId,
-                                    'fecha_limite' => now()->addDays(30),
-                                    'created_at' => now(),
-                                ]);
-                            }
-                        }
-                    }
-                }
+
+                // Parcial 1 y 2 con sus parámetros por defecto
+                $parciales->asegurarParciales($modulo->id);
+                $parcial1 = \App\Models\Parcial::where('modulo_id', $modulo->id)->where('numero', 1)->first();
+                $paramTareas = $parcial1->parametros()->where('tipo', 'tareas')->first();
+                $paramTareas->update(['porcentaje' => 100]);
+
+                \App\Models\Tarea::create([
+                    'titulo' => 'Tarea de la semana ' . $m,
+                    'descripcion' => 'Ejercicios de la unidad ' . $m,
+                    'puntaje_maximo' => 10,
+                    'modulo_id' => $modulo->id,
+                    'parcial_id' => $parcial1->id,
+                    'parametro_id' => $paramTareas->id,
+                    'fecha_limite' => now()->addDays(7 * $m),
+                    'permite_entrega_tardia' => $m === 3,
+                ]);
             }
         }
-        
+
         $this->command->info('   ✓ Creados módulos, parciales y tareas');
         
         // ============================================
@@ -437,7 +456,8 @@ class SimulateAcademicYearsSeeder extends Seeder
         // Para cada año lectivo, crear StudentCourse con notas
         // Algunos aprobados, algunos reprobados
         
-        for ($yearId = 1; $yearId <= 3; $yearId++) {
+        // Solo años anteriores: el año activo (3) sigue en curso
+        for ($yearId = 1; $yearId <= 2; $yearId++) {
             $startSection = ($yearId - 1) * 10 + 1;
             $endSection = $yearId * 10;
             
@@ -467,15 +487,21 @@ class SimulateAcademicYearsSeeder extends Seeder
                         ->value('teacher_id');
                     
                     // Calcular nota basada en el estudiante
-                    //学生们 con ID par tienen mejores notas
+                    // La nota depende del último dígito del id del estudiante
                     $baseGrade = ($studentId % 10) * 10 + 50; // 50-140
                     $grade = min(100, $baseGrade);
                     
                     // 70% para aprobar
                     $status = $grade >= 70 ? 'aprobado' : 'reprobado';
                     
-                    // Créer StudentCourse
+                    // Curso cerrado, con su registro en el historial
+                    $curso = \App\Models\Curso::obtenerOCrear((int) $subjectId, (int) $sectionId, (int) $teacherId);
+                    if (!$curso->estaCerrado()) {
+                        $curso->update(['estado' => \App\Models\Curso::ESTADO_CERRADO, 'closed_at' => now()->subDays(30), 'closed_by_user_id' => $adminId]);
+                    }
+
                     DB::table('student_courses')->insert([
+                        'curso_id' => $curso->id,
                         'student_id' => $studentId,
                         'subject_id' => $subjectId,
                         'section_id' => $sectionId,
@@ -491,12 +517,22 @@ class SimulateAcademicYearsSeeder extends Seeder
                             ['parcial_nombre' => 'Parcial 2', 'nota' => $grade * 1.1, 'nota_maxima' => 100],
                         ]),
                         'closed_at' => now()->subDays(rand(1, 30)),
-                        'closed_by_user_id' => 1,
+                        'closed_by_user_id' => $adminId,
                     ]);
                 }
             }
         }
         
+        // Los años 1 y 2 ya terminaron: también se cierran los cursos que quedaron
+        // sin historial (por ejemplo, secciones cuyos estudiantes ya pasaron de año)
+        \App\Models\Curso::whereHas('section', fn ($q) => $q->whereIn('school_year_id', [1, 2]))
+            ->where('estado', '!=', \App\Models\Curso::ESTADO_CERRADO)
+            ->update([
+                'estado' => \App\Models\Curso::ESTADO_CERRADO,
+                'closed_at' => now()->subDays(30),
+                'closed_by_user_id' => $adminId,
+            ]);
+
         $this->command->info('   ✓ Calificaciones creadas');
         
         // ============================================
@@ -540,7 +576,17 @@ class SimulateAcademicYearsSeeder extends Seeder
         $this->command->info('  - Aprobados: ' . DB::table('student_courses')->where('status', 'aprobado')->count());
         $this->command->info('  - Reprobados: ' . DB::table('student_courses')->where('status', 'reprobado')->count());
         
+        // Los registros se insertaron con ids fijos: se ajustan los contadores
+        // de PostgreSQL para que lo que se cree después desde el sistema no
+        // choque con esos ids ("llave duplicada").
+        if (DB::getDriverName() === 'pgsql') {
+            foreach (['school_years', 'grades', 'subjects', 'users', 'sections', 'class_schedules'] as $tabla) {
+                DB::statement("SELECT setval(pg_get_serial_sequence('{$tabla}', 'id'), COALESCE((SELECT MAX(id) FROM {$tabla}), 1))");
+            }
+        }
+
         $this->command->info('');
+        $this->command->info('Acceso de prueba: profesores carlos.mendoza@profesor.edu, estudiantes est100@est.edu (contraseña: password)');
         $this->command->info('✅ Simulación de 3 años lectivos completada!');
     }
 }

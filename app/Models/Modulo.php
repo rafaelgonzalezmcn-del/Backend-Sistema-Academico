@@ -59,6 +59,12 @@ class Modulo extends Model
         return $this->hasMany(Material::class);
     }
 
+    /** Tareas del módulo (las borradas con borrado lógico no aparecen). */
+    public function tareas()
+    {
+        return $this->hasMany(Tarea::class);
+    }
+
     /**
      * Obtener número de materiales
      */

@@ -2,6 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\PromoteSectionRequest;
+use App\Http\Requests\PromoteStudentRequest;
+use App\Http\Requests\CheckBatchEligibilityRequest;
 use App\Services\PromotionService;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -28,7 +31,7 @@ class PromotionController extends Controller
 
         $result = $this->promotionService->checkEligibility($studentId, $schoolYearId);
 
-        return response()->json(['data' => $result]);
+        return $this->success($result);
     }
 
     /**
@@ -36,15 +39,9 @@ class PromotionController extends Controller
      * Verificar elegibilidad de múltiples estudiantes en una sola petición.
      * Solo accesible para admin.
      */
-    public function checkBatchEligibility(Request $request)
+    public function checkBatchEligibility(CheckBatchEligibilityRequest $request)
     {
         $this->authorize('viewAny', \App\Models\User::class);
-
-        $request->validate([
-            'student_ids' => 'required|array|min:1',
-            'student_ids.*' => 'required|integer|exists:users,id',
-            'school_year_id' => 'nullable|integer|exists:school_years,id',
-        ]);
 
         $results = [];
         foreach ($request->student_ids as $studentId) {
@@ -54,7 +51,7 @@ class PromotionController extends Controller
             );
         }
 
-        return response()->json(['data' => $results]);
+        return $this->success($results);
     }
 
     /**
@@ -62,15 +59,9 @@ class PromotionController extends Controller
      * Promover un estudiante al siguiente grado o repetir grado.
      * Solo accesible para admin.
      */
-    public function promoteStudent(int $studentId, Request $request)
+    public function promoteStudent(int $studentId, PromoteStudentRequest $request)
     {
         $this->authorize('viewAny', \App\Models\User::class);
-
-        $request->validate([
-            'target_section_id' => 'required|integer|exists:sections,id',
-            'move_type' => 'required|in:promote,repeat',
-            'observations' => 'nullable|string|max:500',
-        ]);
 
         try {
             $result = $this->promotionService->promoteStudent(
@@ -80,16 +71,13 @@ class PromotionController extends Controller
                 $request->observations
             );
 
-            return response()->json([
-                'data' => $result,
-                'message' => $request->move_type === 'repeat'
+            return $this->success($result, $request->move_type === 'repeat'
                     ? 'Estudiante asignado para repetir grado exitosamente'
-                    : 'Estudiante promocionado exitosamente',
-            ]);
+                    : 'Estudiante promocionado exitosamente');
         } catch (ValidationException $e) {
             throw $e;
         } catch (\Exception $e) {
-            return response()->json(['message' => \App\Support\MensajeError::seguro($e, 'No se pudo completar la promoción.')], 422);
+            return $this->error(\App\Support\MensajeError::seguro($e, 'No se pudo completar la promoción.'), 422);
         }
     }
 
@@ -98,15 +86,9 @@ class PromotionController extends Controller
      * Promover masivamente todos los estudiantes elegibles de una sección.
      * Solo accesible para admin.
      */
-    public function promoteSection(int $sectionId, Request $request)
+    public function promoteSection(int $sectionId, PromoteSectionRequest $request)
     {
         $this->authorize('viewAny', \App\Models\User::class);
-
-        $request->validate([
-            'target_grade_id' => 'required|integer|exists:grades,id',
-            'move_type' => 'required|in:promote,repeat',
-            'observations' => 'nullable|string|max:500',
-        ]);
 
         try {
             $result = $this->promotionService->promoteSection(
@@ -116,12 +98,9 @@ class PromotionController extends Controller
                 $request->observations
             );
 
-            return response()->json([
-                'data' => $result,
-                'message' => "Promoción masiva completada: {$result['promoted']} promovidos, {$result['skipped']} saltados",
-            ]);
+            return $this->success($result, "Promoción masiva completada: {$result['promoted']} promovidos, {$result['skipped']} saltados");
         } catch (\Exception $e) {
-            return response()->json(['message' => \App\Support\MensajeError::seguro($e, 'No se pudo completar la promoción.')], 422);
+            return $this->error(\App\Support\MensajeError::seguro($e, 'No se pudo completar la promoción.'), 422);
         }
     }
 }

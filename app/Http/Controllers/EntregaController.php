@@ -28,21 +28,21 @@ class EntregaController extends Controller
         // Debug: verificar que tarea es un objeto
         if (is_array($tarea)) {
             Log::error('Tarea recibida es un array: ' . json_encode($tarea));
-            return response()->json(['message' => 'Error interno: tarea inválida'], 500);
+            return $this->error('Error interno: tarea inválida', 500);
         }
 
         try {
             $this->authorize('viewAny', [Entrega::class, $tarea]);
         } catch (\Exception $e) {
             Log::error('Error de autorización en entregas index: ' . $e->getMessage());
-            return response()->json(['message' => 'No tienes permiso para ver estas entregas'], 403);
+            return $this->error('No tienes permiso para ver estas entregas', 403);
         }
 
         try {
             $user = auth()->user();
             
             // Verificar si es estudiante
-            $esEstudiante = $user->role && $user->role->name === 'estudiante';
+            $esEstudiante = $user->isStudent();
 
             if ($esEstudiante) {
                 // Estudiantes ven solo stats (resumen)
@@ -73,7 +73,7 @@ class EntregaController extends Controller
 
         } catch (\Exception $e) {
             Log::error('Error en entregas index: ' . $e->getMessage() . ' - Stack: ' . $e->getTraceAsString());
-            return response()->json(['message' => 'Error al obtener las entregas'], 500);
+            return $this->error('Error al obtener las entregas', 500);
         }
     }
 
@@ -91,19 +91,17 @@ class EntregaController extends Controller
             $entrega = $this->entregaService->getMiEntrega($tarea, $user);
 
             if (!$entrega) {
-                return response()->json(['message' => 'No has subido ninguna entrega para esta tarea'], 404);
+                return $this->error('No has subido ninguna entrega para esta tarea', 404);
             }
 
             // Agregar URL del archivo
             $entrega->archivo_url = \App\Support\ArchivoPrivado::url($entrega->archivo);
 
-            return response()->json([
-                'data' => new EntregaResource($entrega->load(['tarea']))
-            ]);
+            return $this->success(new EntregaResource($entrega->load(['tarea'])));
 
         } catch (\Exception $e) {
             Log::error('Error en entregas show: ' . $e->getMessage());
-            return response()->json(['message' => 'Error al obtener la entrega'], 500);
+            return $this->error('Error al obtener la entrega', 500);
         }
     }
 
@@ -117,9 +115,7 @@ class EntregaController extends Controller
         try {
             // F3-T4: Verificar que la tarea tiene módulo válido
             if (!$tarea->modulo_id) {
-                return response()->json([
-                    'message' => 'No puedes entregar una tarea que no tiene módulo asociado'
-                ], 400);
+                return $this->error('No puedes entregar una tarea que no tiene módulo asociado', 400);
             }
 
             $user = auth()->user();
@@ -141,24 +137,19 @@ class EntregaController extends Controller
                 throw $e;
             }
 
-            return response()->json([
-                'message' => 'Entrega subida correctamente',
-                'data' => new EntregaResource($entrega)
-            ], 201);
+            return $this->created(new EntregaResource($entrega), 'Entrega subida correctamente');
 
         } catch (\DomainException $e) {
             // Regla de negocio (ej.: la entrega ya fue calificada)
-            return response()->json(['message' => $e->getMessage()], 422);
+            return $this->error($e->getMessage(), 422);
         } catch (\Exception $e) {
             // F2-T3: Manejar error de entrega duplicada
             if (str_contains($e->getMessage(), 'Ya tienes una entrega registrada')) {
-                return response()->json([
-                    'message' => $e->getMessage()
-                ], 409); // 409 Conflict
+                return $this->error($e->getMessage(), 409); // 409 Conflict
             }
             
             Log::error('Error en entregas store: ' . $e->getMessage());
-            return response()->json(['message' => 'Error al subir la entrega'], 500);
+            return $this->error('Error al subir la entrega', 500);
         }
     }
 
@@ -173,7 +164,7 @@ class EntregaController extends Controller
             $result = $this->entregaService->getDownloadUrl($entrega);
 
             if (!$result['success']) {
-                return response()->json(['message' => $result['message']], 404);
+                return $this->error($result['message'], 404);
             }
 
             return $this->success([
@@ -183,7 +174,7 @@ class EntregaController extends Controller
 
         } catch (\Exception $e) {
             Log::error('Error en entregas download: ' . $e->getMessage());
-            return response()->json(['message' => 'Error al descargar el archivo'], 500);
+            return $this->error('Error al descargar el archivo', 500);
         }
     }
 
@@ -202,9 +193,7 @@ class EntregaController extends Controller
             
             // Validar que la entrega tenga tarea asociada
             if (!$entrega->tarea) {
-                return response()->json([
-                    'message' => 'La entrega no tiene una tarea asociada'
-                ], 400);
+                return $this->error('La entrega no tiene una tarea asociada', 400);
             }
 
             // Obtener el puntaje máximo de la tarea para validación dinámica
@@ -212,25 +201,20 @@ class EntregaController extends Controller
 
             // Validar nota con max dinámico
             if ($validated['nota'] > $maxNota) {
-                return response()->json([
-                    'message' => "La nota no puede exceder el puntaje máximo de {$maxNota}"
-                ], 422);
+                return $this->error("La nota no puede exceder el puntaje máximo de {$maxNota}", 422);
             }
 
             // F2-T1 + F2-T4: Calificación con locking y transacción
             $entrega = $this->entregaService->calificarEntrega($entrega->id, $validated);
 
-            return response()->json([
-                'message' => 'Entrega calificada correctamente',
-                'data' => new EntregaResource($entrega)
-            ]);
+            return $this->success(new EntregaResource($entrega), 'Entrega calificada correctamente');
 
         } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
             Log::error('Entrega no encontrada en calificar: ' . $e->getMessage());
-            return response()->json(['message' => 'Entrega no encontrada'], 404);
+            return $this->error('Entrega no encontrada', 404);
         } catch (\Exception $e) {
             Log::error('Error en entregas calificar: ' . $e->getMessage());
-            return response()->json(['message' => 'Error al calificar la entrega'], 500);
+            return $this->error('Error al calificar la entrega', 500);
         }
     }
 
@@ -243,7 +227,7 @@ class EntregaController extends Controller
 
         $tarea = Tarea::with('modulo')->find($validated['tarea_id']);
         if (!$tarea) {
-            return response()->json(['message' => 'Tarea no encontrada'], 404);
+            return $this->error('Tarea no encontrada', 404);
         }
 
         // Autorización fuera del try: antes la AuthorizationException caía en el
@@ -256,16 +240,12 @@ class EntregaController extends Controller
         // Solo se puede calificar a estudiantes inscritos en la materia de la tarea
         $estudiante = \App\Models\User::with('role')->find($validated['estudiante_id']);
         if (!$estudiante || !$this->estaInscritoEnMateria($estudiante, $tarea)) {
-            return response()->json([
-                'message' => 'El usuario no es un estudiante inscrito en esta materia'
-            ], 422);
+            return $this->error('El usuario no es un estudiante inscrito en esta materia', 422);
         }
 
         $maxNota = $tarea->puntaje_maximo ?? 100;
         if ($validated['nota'] > $maxNota) {
-            return response()->json([
-                'message' => "La nota no puede exceder el puntaje máximo de {$maxNota}"
-            ], 422);
+            return $this->error("La nota no puede exceder el puntaje máximo de {$maxNota}", 422);
         }
 
         try {
@@ -282,13 +262,10 @@ class EntregaController extends Controller
                 $message = 'Calificación guardada correctamente';
             }
 
-            return response()->json([
-                'message' => $message,
-                'data' => new EntregaResource($entrega)
-            ]);
+            return $this->success(new EntregaResource($entrega), $message);
         } catch (\Exception $e) {
             Log::error('Error en entregas calificarDirecto: ' . $e->getMessage());
-            return response()->json(['message' => 'Error al calificar'], 500);
+            return $this->error('Error al calificar', 500);
         }
     }
 
@@ -315,24 +292,22 @@ class EntregaController extends Controller
             $tarea = $entrega->tarea;
             if ($tarea && $tarea->fecha_limite) {
                 if (new \DateTime($entrega->fecha_entrega) > new \DateTime($tarea->fecha_limite)) {
-                    return response()->json(['message' => 'No puedes eliminar una entrega realizada después de la fecha límite'], 400);
+                    return $this->error('No puedes eliminar una entrega realizada después de la fecha límite', 400);
                 }
             }
 
             // Verificar que la entrega no esté calificada (F1-T2)
             if ($entrega->nota !== null) {
-                return response()->json(['message' => 'No puedes eliminar una entrega ya calificada'], 400);
+                return $this->error('No puedes eliminar una entrega ya calificada', 400);
             }
 
             $this->entregaService->deleteEntrega($entrega);
 
-            return response()->json([
-                'message' => 'Entrega eliminada correctamente'
-            ]);
+            return $this->success(null, 'Entrega eliminada correctamente');
 
         } catch (\Exception $e) {
             Log::error('Error en entregas destroy: ' . $e->getMessage());
-            return response()->json(['message' => 'Error al eliminar la entrega'], 500);
+            return $this->error('Error al eliminar la entrega', 500);
         }
     }
 }

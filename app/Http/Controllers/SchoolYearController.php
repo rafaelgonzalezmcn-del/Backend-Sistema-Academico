@@ -30,15 +30,12 @@ class SchoolYearController extends Controller
         
         $schoolYearsData = SchoolYearResource::collection($schoolYears)->resolve();
         
-        return response()->json([
-            'data' => $schoolYearsData,
-            'meta' => [
+        return $this->success($schoolYearsData, null, [
                 'current_page' => $schoolYears->currentPage(),
                 'last_page' => $schoolYears->lastPage(),
                 'total' => $schoolYears->total(),
                 'per_page' => $schoolYears->perPage(),
-            ],
-        ]);
+            ]);
     }
 
     /**
@@ -50,10 +47,7 @@ class SchoolYearController extends Controller
 
         $schoolYear = $this->schoolYearService->create($request->validated());
 
-        return response()->json([
-            'data' => new SchoolYearResource($schoolYear),
-            'message' => 'Año lectivo creado correctamente'
-        ], 201);
+        return $this->created(new SchoolYearResource($schoolYear), 'Año lectivo creado correctamente');
     }
 
     /**
@@ -62,9 +56,7 @@ class SchoolYearController extends Controller
     public function show(SchoolYear $schoolYear)
     {
         // Rutas públicas - no requiere authorize
-        return response()->json([
-            'data' => new SchoolYearResource($this->schoolYearService->show($schoolYear))
-        ]);
+        return $this->success(new SchoolYearResource($this->schoolYearService->show($schoolYear)));
     }
 
     /**
@@ -76,10 +68,7 @@ class SchoolYearController extends Controller
 
         $schoolYear = $this->schoolYearService->update($schoolYear, $request->validated());
 
-        return response()->json([
-            'data' => new SchoolYearResource($schoolYear),
-            'message' => 'Año lectivo actualizado correctamente'
-        ]);
+        return $this->success(new SchoolYearResource($schoolYear), 'Año lectivo actualizado correctamente');
     }
 
     /**
@@ -98,19 +87,18 @@ class SchoolYearController extends Controller
         if (($actual['anio_id'] ?? null) !== $schoolYear->id
             && $actual['cursos_abiertos'] > 0
             && !request()->boolean('confirmar')) {
-            return response()->json([
-                'message' => "El año {$actual['anio']} todavía tiene {$actual['cursos_abiertos']} curso(s) sin cerrar. "
+            return $this->error(
+                "El año {$actual['anio']} todavía tiene {$actual['cursos_abiertos']} curso(s) sin cerrar. "
                     . 'Si activas otro año, profesores y estudiantes dejarán de verlos.',
-                'data' => array_merge(['requiere_confirmacion' => true], $actual),
-            ], 409);
+                409,
+                [],
+                array_merge(['requiere_confirmacion' => true], $actual)
+            );
         }
 
         $schoolYear = $this->schoolYearService->activate($schoolYear);
 
-        return response()->json([
-            'data' => new SchoolYearResource($schoolYear),
-            'message' => 'Año lectivo activado correctamente'
-        ]);
+        return $this->success(new SchoolYearResource($schoolYear), 'Año lectivo activado correctamente');
     }
 
     /**
@@ -122,14 +110,10 @@ class SchoolYearController extends Controller
         $activeYear = $this->schoolYearService->getActive();
 
         if (!$activeYear) {
-            return response()->json([
-                'message' => 'No hay año lectivo activo'
-            ], 404);
+            return $this->error('No hay año lectivo activo', 404);
         }
 
-        return response()->json([
-            'data' => new SchoolYearResource($activeYear)
-        ]);
+        return $this->success(new SchoolYearResource($activeYear));
     }
 
     /**
@@ -142,13 +126,11 @@ class SchoolYearController extends Controller
 
         // Verificar que no tenga secciones asociadas
         if ($schoolYear->sections()->count() > 0) {
-            return response()->json([
-                'message' => 'No se puede eliminar un año lectivo con secciones asociadas'
-            ], 422);
+            return $this->error('No se puede eliminar un año lectivo con secciones asociadas', 422);
         }
 
         $schoolYear->delete();
 
-        return response()->json(['message' => 'Año lectivo eliminado correctamente']);
+        return $this->success(null, 'Año lectivo eliminado correctamente');
     }
 }

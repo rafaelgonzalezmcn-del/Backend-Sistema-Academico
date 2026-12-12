@@ -207,4 +207,46 @@ class UserPolicy
         
         return $user->role && $user->role->name === 'admin';
     }
+
+    /**
+     * Ver el historial académico (materias y notas) de un estudiante:
+     * el admin, el propio estudiante y los profesores que dictan en su sección.
+     * Antes esta comprobación estaba dentro de SubjectController (AR-6).
+     */
+    public function verHistorial(User $user, User $estudiante): \Illuminate\Auth\Access\Response
+    {
+        $puede = $this->isAdmin($user)
+            || $user->id === $estudiante->id
+            || ($this->isProfesor($user) && $this->dictaEnLaSeccion($user, $estudiante->section_id));
+
+        return $puede
+            ? \Illuminate\Auth\Access\Response::allow()
+            : \Illuminate\Auth\Access\Response::deny('No tienes permiso para ver el historial académico de este estudiante');
+    }
+
+    /**
+     * Ver la foto de perfil (selfie) de un usuario: el admin, el propio
+     * usuario, los profesores que dictan en su sección y sus compañeros de
+     * sección. Antes esta comprobación estaba dentro del controlador (AR-6).
+     */
+    public function verSelfie(User $user, User $dueno): \Illuminate\Auth\Access\Response
+    {
+        $puede = $this->isAdmin($user)
+            || $user->id === $dueno->id
+            || ($this->isProfesor($user) && $this->dictaEnLaSeccion($user, $dueno->section_id))
+            || ($this->isEstudiante($user) && $dueno->section_id && $user->section_id === $dueno->section_id);
+
+        return $puede
+            ? \Illuminate\Auth\Access\Response::allow()
+            : \Illuminate\Auth\Access\Response::deny('No tienes acceso a la selfie de este usuario');
+    }
+
+    /** ¿El profesor tiene algún horario en esa sección? */
+    private function dictaEnLaSeccion(User $profesor, ?int $sectionId): bool
+    {
+        return $sectionId !== null
+            && \App\Models\ClassSchedule::where('teacher_id', $profesor->id)
+                ->where('section_id', $sectionId)
+                ->exists();
+    }
 }

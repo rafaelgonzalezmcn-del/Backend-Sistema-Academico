@@ -17,23 +17,14 @@ class ActivityLogController extends Controller
      */
     public function index(Request $request)
     {
-        // Verificar que el usuario es admin
-        $user = $request->user();
-        if (!$user->isAdmin()) {
-            return response()->json(['message' => 'No autorizado'], 403);
-        }
-        
         $logs = $this->activityLogService->index($request->all());
         
-        return response()->json([
-            'data' => $logs->items(),
-            'meta' => [
+        return $this->success($logs->items(), null, [
                 'current_page' => $logs->currentPage(),
                 'last_page' => $logs->lastPage(),
                 'total' => $logs->total(),
                 'per_page' => $logs->perPage(),
-            ],
-        ]);
+            ]);
     }
 
     /**
@@ -42,12 +33,6 @@ class ActivityLogController extends Controller
      */
     public function count(Request $request)
     {
-        // Verificar que el usuario es admin
-        $user = $request->user();
-        if (!$user->isAdmin()) {
-            return response()->json(['message' => 'No autorizado'], 403);
-        }
-        
         return $this->success(['total' => $this->activityLogService->count($request->all())]);
     }
 

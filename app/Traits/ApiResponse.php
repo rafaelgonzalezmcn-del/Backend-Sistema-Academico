@@ -48,6 +48,15 @@ trait ApiResponse
     }
 
     /**
+     * Respuesta exitosa a partir de lo que devuelve un servicio con la forma
+     * ['data' => ..., 'meta' => [...], 'message' => '...'] (meta y message opcionales).
+     */
+    protected function desdeServicio(array $resultado, int $status = 200): JsonResponse
+    {
+        return $this->success($resultado['data'] ?? null, $resultado['message'] ?? null, $resultado['meta'] ?? [], $status);
+    }
+
+    /**
      * Recurso creado (HTTP 201).
      */
     protected function created(mixed $data, string $message, array $meta = []): JsonResponse

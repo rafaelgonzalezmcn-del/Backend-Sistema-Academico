@@ -42,9 +42,7 @@ class SubjectController extends Controller
         
         $subjectsData = SubjectResource::collection($subjects)->resolve();
         
-        return response()->json([
-            'data' => $subjectsData
-        ]);
+        return $this->success($subjectsData);
     }
 
     /**
@@ -57,10 +55,7 @@ class SubjectController extends Controller
         
         $subject = $this->subjectService->create($request->validated());
 
-        return response()->json([
-            'data' => new SubjectResource($subject),
-            'message' => 'Materia creada correctamente'
-        ], 201);
+        return $this->created(new SubjectResource($subject), 'Materia creada correctamente');
     }
 
     /**
@@ -77,13 +72,11 @@ class SubjectController extends Controller
         if ($user->role?->name === 'estudiante') {
             $data = $this->subjectService->getSubjectForStudent($subject, $user);
             // Estandarizado: envolver en data
-            return response()->json(['data' => $data]);
+            return $this->success($data);
         }
         
         // Para otros roles, usamos el Resource
-        return response()->json([
-            'data' => new SubjectResource($subject)
-        ]);
+        return $this->success(new SubjectResource($subject));
     }
 
     /**
@@ -96,10 +89,7 @@ class SubjectController extends Controller
         
         $subject = $this->subjectService->update($subject, $request->validated());
 
-        return response()->json([
-            'data' => new SubjectResource($subject),
-            'message' => 'Materia actualizada correctamente'
-        ]);
+        return $this->success(new SubjectResource($subject), 'Materia actualizada correctamente');
     }
 
     /**
@@ -112,7 +102,7 @@ class SubjectController extends Controller
         
         $this->subjectService->delete($subject);
 
-        return response()->json(['message' => 'Materia eliminada correctamente']);
+        return $this->success(null, 'Materia eliminada correctamente');
     }
 
     /**
@@ -126,7 +116,7 @@ class SubjectController extends Controller
         $user = request()->user();
         $data = $this->subjectService->getSubjectsForTeacher($user);
 
-        return response()->json($data);
+        return $this->desdeServicio($data);
     }
 
     /**
@@ -140,7 +130,7 @@ class SubjectController extends Controller
         $user = request()->user();
         $data = $this->subjectService->getSubjectsForStudent($user);
 
-        return response()->json($data);
+        return $this->desdeServicio($data);
     }
 
     /**
@@ -164,147 +154,61 @@ class SubjectController extends Controller
         } catch (\Exception $e) {
             Log::error('Error en participantes: ' . $e->getMessage());
             
-            return response()->json([
-                'message' => 'Error al obtener participantes'
-            ], 500);
+            return $this->error('Error al obtener participantes', 500);
         }
     }
 
     /**
      * POST /subjects/{subject}/sections/{section}/close
-     * Cerrar curso masivo para todos los estudiantes de una materia+sección
+     * Ruta anterior: busca el curso y usa CursoController::cerrar
+     * (la ruta nueva es POST /cursos/{curso}/cerrar).
      */
     public function closeCourse(Subject $subject, Section $section, Request $request)
     {
-        // Solo el admin o el profesor titular de ESTE curso
-        $user = $request->user();
         $curso = $this->courseClosureService->cursoDe($subject->id, $section->id);
 
-        if (!\App\Support\AccesoCurso::puedeGestionar($user, $curso)) {
-            return response()->json([
-                'message' => 'No tienes autorización para cerrar esta materia'
-            ], 403);
+        if (!$curso) {
+            return $this->sinCurso($request, 'No tienes autorización para cerrar esta materia', 'Esta materia no está asignada a la sección seleccionada');
         }
 
-        // Validar que la sección pertenece a la materia
-        $hasSubjectInSection = \App\Models\ClassSchedule::where('subject_id', $subject->id)
-            ->where('section_id', $section->id)
-            ->exists();
-
-        if (!$hasSubjectInSection) {
-            return response()->json([
-                'message' => 'Esta materia no está asignada a la sección seleccionada'
-            ], 422);
-        }
-
-        // Antes de cerrar, avisar si quedan tareas abiertas o estudiantes sin
-        // notas. El cierre solo continúa si quien cierra lo confirma
-        // (confirmar: true). Si el curso ya está cerrado se deja seguir para
-        // que el servicio responda "ya fue cerrado".
-        if ($curso && !$curso->estaCerrado() && !$request->boolean('confirmar')) {
-            $advertencias = $this->courseClosureService->advertenciasCierre($curso);
-            if ($advertencias['tareas_abiertas'] || $advertencias['estudiantes_sin_notas']) {
-                return response()->json([
-                    'message' => 'Antes de cerrar revisa lo siguiente. Si cierras igual, las notas quedarán oficiales así.',
-                    'data' => array_merge(['requiere_confirmacion' => true], $advertencias),
-                ], 409);
-            }
-        }
-
-        // Obtener opciones
-        $observations = $request->input('observations');
-        $options = $observations ? ['observations' => $observations] : [];
-
-        try {
-            $result = $this->courseClosureService->closeCourseMassive(
-                $subject,
-                $section,
-                $user,
-                $options
-            );
-
-            return $this->success([
-                'processed_students' => $result['processed_students'],
-                'total_students' => $result['total_students'],
-                'errors' => $result['errors'] ?? [],
-            ], $result['message']);
-
-        } catch (\Illuminate\Validation\ValidationException $e) {
-            // El curso ya fue cerrado - devolver mensaje claro
-            return response()->json([
-                'message' => $e->getMessage(),
-                'errors' => $e->errors()
-            ], 422);
-
-        } catch (\Exception $e) {
-            Log::error('Error al cerrar curso: ' . $e->getMessage());
-
-            return response()->json([
-                'message' => 'Error al cerrar el curso'
-            ], 500);
-        }
+        return app(CursoController::class)->cerrar($request, $curso);
     }
 
     /**
-     * POST /students/{student}/courses/close
-     * Cerrar curso para un estudiante específico
+     * POST /students/{student}/subjects/{subject}/sections/{section}/close
+     * Ruta anterior: busca el curso y usa CursoController::cerrarEstudiante
+     * (la ruta nueva es POST /cursos/{curso}/estudiantes/{student}/cerrar).
      */
     public function closeStudentCourse(Request $request, User $student, Subject $subject, Section $section)
     {
-        $user = $request->user();
-
-        // Validar rol de estudiante
         if (!$student->isStudent()) {
-            return response()->json([
-                'message' => 'El usuario seleccionado no es un estudiante'
-            ], 422);
+            return $this->error('El usuario seleccionado no es un estudiante', 422);
         }
 
-        // Solo el admin o el profesor titular de ESTE curso
         $curso = $this->courseClosureService->cursoDe($subject->id, $section->id);
 
-        if (!\App\Support\AccesoCurso::puedeGestionar($user, $curso)) {
-            return response()->json([
-                'message' => 'No tienes autorización para cerrar este curso'
-            ], 403);
+        if (!$curso) {
+            // Igual que antes: solo el admin puede cerrar una materia que todavía
+            // no tiene curso en esa sección (el curso se crea en ese momento)
+            if (!\App\Support\AccesoCurso::esAdmin($request->user())) {
+                return $this->error('No tienes autorización para cerrar este curso', 403);
+            }
+            $curso = \App\Models\Curso::obtenerOCrear($subject->id, $section->id);
         }
 
-        $observations = $request->input('observations');
-        $options = $observations ? ['observations' => $observations] : [];
+        return app(CursoController::class)->cerrarEstudiante($request, $curso, $student);
+    }
 
-        try {
-            $course = $this->courseClosureService->closeCourseForStudent(
-                $student,
-                $subject,
-                $section,
-                $user,
-                $options
-            );
-
-            return response()->json([
-                'message' => 'Curso cerrado correctamente para el estudiante',
-                'data' => [
-                    'student_id' => $student->id,
-                    'subject_id' => $subject->id,
-                    'final_grade' => $course->final_grade,
-                    'status' => $course->status,
-                    'closed_at' => $course->closed_at
-                ]
-            ]);
-
-        } catch (\Illuminate\Validation\ValidationException $e) {
-            return response()->json([
-                'message' => $e->getMessage(),
-                'errors' => $e->errors()
-            ], 422);
-
-        } catch (\Exception $e) {
-            Log::error('Error al cerrar curso para estudiante: ' . $e->getMessage());
-
-            return response()->json([
-                'message' => 'Error al cerrar el curso'
-            ], 500);
-        }
+    /**
+     * Respuesta de las rutas anteriores cuando la materia no tiene curso en
+     * esa sección: el admin recibe 422 (no se dicta ahí) y el resto 403,
+     * igual que antes.
+     */
+    private function sinCurso(Request $request, string $mensajeSinPermiso, string $mensajeNoSeDicta)
+    {
+        return \App\Support\AccesoCurso::esAdmin($request->user())
+            ? $this->error($mensajeNoSeDicta, 422)
+            : $this->error($mensajeSinPermiso, 403);
     }
 
     /**
@@ -405,51 +309,22 @@ class SubjectController extends Controller
             }
         }
 
-        return response()->json(['data' => $pendingCourses]);
+        return $this->success($pendingCourses);
     }
 
     /**
      * GET /students/{student}/courses
      * Obtener historial académico del estudiante
      * 
-     * Control de acceso (FASE 1):
-     * - Admin: acceso total
-     * - Estudiante: solo su propio historial
-     * - Profesor: solo estudiantes de sus secciones
+     * Control de acceso: UserPolicy::verHistorial (admin, el propio
+     * estudiante y los profesores que dictan en su sección)
      */
     public function getStudentCourses(User $student, Request $request)
     {
-        $currentUser = $request->user();
-        
-        // F1: Control de acceso - denied by default
-        $canViewGrades = false;
-        
-        if ($currentUser->isAdmin()) {
-            // Admin tiene acceso total
-            $canViewGrades = true;
-        } elseif ($currentUser->id === $student->id) {
-            // Estudiante viendo su propio historial
-            $canViewGrades = true;
-        } elseif ($currentUser->isTeacher()) {
-            // F1: Verificar que el profesor enseña a este estudiante
-            // El estudiante debe estar en una sección donde el profesor enseña
-            $teachesThisStudent = \App\Models\ClassSchedule::where('teacher_id', $currentUser->id)
-                ->where('section_id', $student->section_id)
-                ->exists();
-            
-            if ($teachesThisStudent) {
-                $canViewGrades = true;
-            }
-        }
-
         // El historial (materias con "aprobado"/"reprobado") es privado.
-        // Antes, a quien no podía ver las notas se le devolvía igual la lista
-        // de materias con su estado: un estudiante veía si su compañero reprobó.
-        if (!$canViewGrades) {
-            return response()->json([
-                'message' => 'No tienes permiso para ver el historial académico de este estudiante',
-            ], 403);
-        }
+        // Quién puede verlo: UserPolicy::verHistorial
+        $this->authorize('verHistorial', $student);
+        $canViewGrades = true;
 
         $courses = $this->courseClosureService->getStudentHistory($student->id);
 

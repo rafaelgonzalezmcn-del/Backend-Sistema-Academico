@@ -20,9 +20,12 @@ class TareaResource extends JsonResource
         // Si es estudiante, buscar su entrega
         $miEntrega = null;
         if ($esEstudiante) {
-            $entrega = \App\Models\Entrega::where('tarea_id', $this->id)
-                ->where('estudiante_id', $user->id)
-                ->first();
+            // Si la entrega ya vino cargada (lista de módulos del aula) no se consulta otra vez
+            $entrega = $this->resource->relationLoaded('entregaDelEstudiante')
+                ? $this->resource->getRelation('entregaDelEstudiante')
+                : \App\Models\Entrega::where('tarea_id', $this->id)
+                    ->where('estudiante_id', $user->id)
+                    ->first();
             if ($entrega) {
                 $miEntrega = [
                     'id' => $entrega->id,
@@ -32,6 +35,8 @@ class TareaResource extends JsonResource
                     'minutos_retraso' => $entrega->archivo ? $this->resource->minutosDeRetraso($entrega->fecha_entrega) : 0,
                     'ha_entregado' => true,
                     'archivo' => $entrega->archivo,
+                    // Enlace firmado y temporal al archivo (igual que en EntregaResource)
+                    'archivo_url' => \App\Support\ArchivoPrivado::url($entrega->archivo),
                 ];
             }
         }
@@ -57,6 +62,12 @@ class TareaResource extends JsonResource
             // Entrega del estudiante (si aplica)
             'ha_entregado' => $miEntrega ? true : false,
             'mi_entrega' => $miEntrega,
+
+            // Resumen de entregas (solo en la lista de módulos del aula, para el profesor)
+            'resumen_entregas' => $this->when(
+                $this->resource->getAttribute('resumen_entregas') !== null,
+                fn () => $this->resource->getAttribute('resumen_entregas')
+            ),
             
             // Relación con módulo
             'modulo' => $this->whenLoaded('modulo', function () {

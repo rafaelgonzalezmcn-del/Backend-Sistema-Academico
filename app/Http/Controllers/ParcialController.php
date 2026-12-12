@@ -23,7 +23,7 @@ class ParcialController extends Controller
     {
         $this->authorize('verModulo', [Parcial::class, Modulo::findOrFail($moduloId)]);
         $parciales = $this->parcialService->getByModulo($moduloId);
-        return response()->json(['data' => ParcialResource::collection(collect($parciales))->resolve()]);
+        return $this->success(ParcialResource::collection(collect($parciales))->resolve());
     }
 
     public function store(StoreParcialRequest $request)
@@ -32,10 +32,7 @@ class ParcialController extends Controller
         $this->authorize('modificarModulo', [Parcial::class, Modulo::findOrFail($request->validated()['modulo_id'])]);
         $parcial = $this->parcialService->create($request->validated());
 
-        return response()->json([
-            'message' => 'Parcial creado correctamente con parámetros por defecto',
-            'data' => new ParcialResource($parcial)
-        ], 201);
+        return $this->created(new ParcialResource($parcial), 'Parcial creado correctamente con parámetros por defecto');
     }
 
     public function update(UpdateParcialRequest $request, Parcial $parcial)
@@ -43,10 +40,7 @@ class ParcialController extends Controller
         $this->authorize('update', $parcial);
         $parcial = $this->parcialService->update($parcial, $request->validated());
 
-        return response()->json([
-            'message' => 'Parcial actualizado correctamente',
-            'data' => new ParcialResource($parcial)
-        ]);
+        return $this->success(new ParcialResource($parcial), 'Parcial actualizado correctamente');
     }
 
     // ==================== PARÁMETRO ====================
@@ -56,7 +50,7 @@ class ParcialController extends Controller
         $parcial = Parcial::with('modulo')->findOrFail($parcialId);
         $this->authorize('verModulo', [Parcial::class, $parcial->modulo]);
         $parametros = $this->parcialService->getParametros($parcialId);
-        return response()->json(['data' => ParametroResource::collection(collect($parametros))->resolve()]);
+        return $this->success(ParametroResource::collection(collect($parametros))->resolve());
     }
 
     public function storeParametro(StoreParametroRequest $request)
@@ -66,10 +60,7 @@ class ParcialController extends Controller
         $this->authorize('modificarModulo', [Parcial::class, $parcial->modulo]);
         $parametro = $this->parcialService->createParametro($request->validated());
 
-        return response()->json([
-            'message' => 'Parámetro creado correctamente',
-            'data' => new ParametroResource($parametro)
-        ], 201);
+        return $this->created(new ParametroResource($parametro), 'Parámetro creado correctamente');
     }
 
     public function updateParametro(UpdateParametroRequest $request, Parametro $parametro)
@@ -77,10 +68,7 @@ class ParcialController extends Controller
         $this->authorize('update', $parametro);
         $parametro = $this->parcialService->updateParametro($parametro, $request->validated());
 
-        return response()->json([
-            'message' => 'Parámetro actualizado correctamente',
-            'data' => new ParametroResource($parametro)
-        ]);
+        return $this->success(new ParametroResource($parametro), 'Parámetro actualizado correctamente');
     }
 
     public function destroyParametro(Parametro $parametro)
@@ -88,7 +76,7 @@ class ParcialController extends Controller
         $this->authorize('delete', $parametro);
         $this->parcialService->deleteParametro($parametro);
 
-        return response()->json(['message' => 'Parámetro eliminado correctamente']);
+        return $this->success(null, 'Parámetro eliminado correctamente');
     }
 
     // ==================== NOTAS ====================

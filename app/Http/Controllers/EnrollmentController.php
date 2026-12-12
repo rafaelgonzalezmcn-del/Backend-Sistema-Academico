@@ -19,58 +19,13 @@ class EnrollmentController extends Controller
      * Matricular estudiante (nuevo o existente) en una sección.
      * Operación transaccional.
      */
-    public function enroll(Request $request)
+    public function enroll(StoreEnrollmentRequest $request)
     {
         $this->authorize('create', User::class);
 
-        $all = $request->all();
-
-        // Quitar etiquetas HTML de los nombres (igual que al crear usuarios)
-        foreach (['first_name', 'last_name'] as $campo) {
-            if (isset($all[$campo]) && is_string($all[$campo])) {
-                $all[$campo] = trim(strip_tags($all[$campo]));
-            }
-        }
-        if (isset($all['email']) && is_string($all['email'])) {
-            $all['email'] = strtolower(trim($all['email']));
-        }
-        if (isset($all['identification_number']) && is_string($all['identification_number']) && $all['identification_number'] !== '') {
-            $all['identification_number'] = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $all['identification_number']));
-        }
-
-        $isNew = filled($all['first_name'] ?? null);
-
-        if ($isNew) {
-            $rules = [
-                'first_name' => 'required|string|max:255',
-                'email' => 'required|email|max:255|unique:users,email',
-                'password' => ['required', 'string', \App\Support\ReglasUsuario::password()],
-                'identification_number' => ['nullable', 'unique:users,identification_number', new \App\Rules\Identificacion()],
-                'section_id' => 'required|exists:sections,id',
-            ];
-            $messages = [
-                'first_name.required' => 'El nombre del estudiante es requerido',
-                'email.required' => 'El correo electrónico es requerido',
-                'password.required' => 'La contraseña es requerida',
-                'email.unique' => 'Ya existe un usuario con este correo',
-                'identification_number.unique' => 'Ya existe un usuario con esta identificación',
-                'section_id.required' => 'Debe seleccionar una sección',
-                'section_id.exists' => 'La sección seleccionada no existe',
-            ];
-        } else {
-            $rules = [
-                'student_id' => 'required|exists:users,id',
-                'section_id' => 'required|exists:sections,id',
-            ];
-            $messages = [
-                'student_id.required' => 'Debe seleccionar un estudiante',
-                'student_id.exists' => 'El estudiante seleccionado no existe',
-                'section_id.required' => 'Debe seleccionar una sección',
-                'section_id.exists' => 'La sección seleccionada no existe',
-            ];
-        }
-
-        validator($all, $rules, $messages)->validate();
+        // Validación y limpieza de datos: StoreEnrollmentRequest
+        $all = $request->validated();
+        $isNew = $request->isNewStudent();
 
         try {
             $sectionId = $all['section_id'];
@@ -89,24 +44,17 @@ class EnrollmentController extends Controller
                 $studentId = $all['student_id'];
                 $existingUser = User::find($studentId);
                 if (!$existingUser) {
-                    return response()->json([
-                        'message' => 'El estudiante seleccionado no existe'
-                    ], 404);
+                    return $this->error('El estudiante seleccionado no existe', 404);
                 }
                 $user = $this->enrollmentService->enroll(null, $sectionId, $existingUser);
             }
 
-            return response()->json([
-                'data' => new UserResource($user),
-                'message' => $isNew
+            return $this->created(new UserResource($user), $isNew
                     ? 'Estudiante matriculado exitosamente'
-                    : 'Estudiante re-matriculado exitosamente',
-            ], 201);
+                    : 'Estudiante re-matriculado exitosamente');
 
         } catch (\Exception $e) {
-            return response()->json([
-                'message' => \App\Support\MensajeError::seguro($e, 'No se pudo completar la matrícula.'),
-            ], 409);
+            return $this->error(\App\Support\MensajeError::seguro($e, 'No se pudo completar la matrícula.'), 409);
         }
     }
 
@@ -123,7 +71,7 @@ class EnrollmentController extends Controller
 
         $sections = $this->enrollmentService->getAvailableSections($schoolYearId, $gradeId);
 
-        return response()->json(['data' => $sections]);
+        return $this->success($sections);
     }
 
     /**
@@ -136,18 +84,14 @@ class EnrollmentController extends Controller
 
         $activeYear = \App\Models\SchoolYear::where('active', true)->first();
         if (!$activeYear) {
-            return response()->json([
-                'message' => 'No hay año lectivo activo'
-            ], 400);
+            return $this->error('No hay año lectivo activo', 400);
         }
 
         $existing = $this->enrollmentService->checkExistingEnrollment($studentId, $activeYear->id);
 
-        return response()->json([
-            'data' => [
+        return $this->success([
                 'has_enrollment' => $existing !== null,
                 'current_enrollment' => $existing,
-            ],
-        ]);
+            ]);
     }
 }

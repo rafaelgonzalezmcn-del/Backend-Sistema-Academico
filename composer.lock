@@ -382,7 +382,7 @@
             "version": "v3.1.6",
             "source": {
                 "type": "git",
-                "url": "https://github.com/dompdf/dompdf",
+                "url": "https://github.com/dompdf/dompdf.git",
                 "reference": "6d4b4eb8500f7a786da8868ba463a71b725a4005"
             },
             "dist": {
@@ -446,7 +446,7 @@
             "version": "1.0.2",
             "source": {
                 "type": "git",
-                "url": "https://github.com/dompdf/php-font-lib",
+                "url": "https://github.com/dompdf/php-font-lib.git",
                 "reference": "a6e9a688a2a80016ac080b97be73d3e10c444c9a"
             },
             "dist": {
@@ -496,7 +496,7 @@
             "version": "1.0.2",
             "source": {
                 "type": "git",
-                "url": "https://github.com/dompdf/php-svg-lib",
+                "url": "https://github.com/dompdf/php-svg-lib.git",
                 "reference": "8259ffb930817e72b1ff1caef5d226501f3dfeb1"
             },
             "dist": {
@@ -2248,7 +2248,7 @@
             "version": "2.11.0",
             "source": {
                 "type": "git",
-                "url": "https://github.com/Masterminds/html5-php",
+                "url": "https://github.com/Masterminds/html5-php.git",
                 "reference": "a1e7a2f88ee13635d86fc61cfbdf2306a76ddfc7"
             },
             "dist": {
@@ -2826,7 +2826,7 @@
             "version": "v4.28.5",
             "source": {
                 "type": "git",
-                "url": "https://github.com/openspout/openspout",
+                "url": "https://github.com/openspout/openspout.git",
                 "reference": "ab05a09fe6fce57c90338f83280648a9786ce36b"
             },
             "dist": {
@@ -3676,7 +3676,7 @@
             "version": "v9.5.0",
             "source": {
                 "type": "git",
-                "url": "https://github.com/MyIntervals/PHP-CSS-Parser",
+                "url": "https://github.com/MyIntervals/PHP-CSS-Parser.git",
                 "reference": "f284e63b6e891e0c28631e54ba06c3ed102a9ef3"
             },
             "dist": {
@@ -6384,12 +6384,12 @@
             "version": "v5.6.3",
             "source": {
                 "type": "git",
-                "url": "https://github.com/vlucas/phpdotenv.git",
+                "url": "https://github.com/phpdotenv/phpdotenv.git",
                 "reference": "955e7815d677a3eaa7075231212f2110983adecc"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/vlucas/phpdotenv/zipball/955e7815d677a3eaa7075231212f2110983adecc",
+                "url": "https://api.github.com/repos/phpdotenv/phpdotenv/zipball/955e7815d677a3eaa7075231212f2110983adecc",
                 "reference": "955e7815d677a3eaa7075231212f2110983adecc",
                 "shasum": ""
             },
@@ -10272,5 +10272,5 @@
         "php": "^8.2"
     },
     "platform-dev": {},
-    "plugin-api-version": "2.6.0"
+    "plugin-api-version": "2.11.0"
 }

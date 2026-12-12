@@ -34,6 +34,9 @@ describe('M1 - Asignar sección respeta cupo y grado', function () {
 
     test('"force" ya no permite pasar el cupo de la sección', function () {
         $llena = Section::factory()->create([
+            // Nombre fijo: el nombre al azar (A-D) a veces coincidía con el de otra
+            // sección del mismo grado y año, y la base rechazaba la repetida
+            'name' => 'Llena',
             'grade_id' => $this->e->seccionA->grade_id,
             'school_year_id' => $this->e->seccionA->school_year_id,
             'max_capacity' => 1,
@@ -61,6 +64,9 @@ describe('M1 - Asignar sección respeta cupo y grado', function () {
 
     test('sí se puede mover a otra sección del mismo grado y año', function () {
         $hermana = Section::factory()->create([
+            // Nombre fijo: el nombre al azar (A-D) a veces coincidía con el de otra
+            // sección del mismo grado y año, y la base rechazaba la repetida
+            'name' => 'Hermana',
             'grade_id' => $this->e->seccionA->grade_id,
             'school_year_id' => $this->e->seccionA->school_year_id,
             'max_capacity' => 30,
@@ -74,6 +80,9 @@ describe('M1 - Asignar sección respeta cupo y grado', function () {
 
     test('la asignación masiva también respeta el cupo', function () {
         $chica = Section::factory()->create([
+            // Nombre fijo: el nombre al azar (A-D) a veces coincidía con el de otra
+            // sección del mismo grado y año, y la base rechazaba la repetida
+            'name' => 'Chica',
             'grade_id' => $this->e->seccionA->grade_id,
             'school_year_id' => $this->e->seccionA->school_year_id,
             'max_capacity' => 1,
@@ -165,6 +174,9 @@ describe('M6 - Materias exigidas según la sección', function () {
     test('no se exige una materia que solo se dicta en otra sección del grado', function () {
         // Otra materia que solo se da en una sección hermana
         $hermana = Section::factory()->create([
+            // Nombre fijo: el nombre al azar (A-D) a veces coincidía con el de otra
+            // sección del mismo grado y año, y la base rechazaba la repetida
+            'name' => 'Hermana2',
             'grade_id' => $this->e->seccionA->grade_id,
             'school_year_id' => $this->e->seccionA->school_year_id,
         ]);

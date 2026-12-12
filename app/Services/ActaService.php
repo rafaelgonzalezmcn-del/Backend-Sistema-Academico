@@ -25,16 +25,23 @@ class ActaService
         $seccion->loadMissing(['grade', 'schoolYear']);
         $anioLectivoId = $seccion->school_year_id;
 
+        $curso = $this->cierre->cursoDe($materia->id, $seccion->id);
+
+        // Registros oficiales del historial. Se buscan por curso (AR-8); solo
+        // los datos muy antiguos sin curso se buscan por materia + sección + año.
         $registros = StudentCourse::with('student:id,first_name,last_name,identification_number')
-            ->where('subject_id', $materia->id)
-            ->where('section_id', $seccion->id)
-            ->where('school_year_id', $anioLectivoId)
+            ->when(
+                $curso,
+                fn ($q) => $q->where('curso_id', $curso->id),
+                fn ($q) => $q->where('subject_id', $materia->id)
+                    ->where('section_id', $seccion->id)
+                    ->where('school_year_id', $anioLectivoId)
+            )
             ->where('status', '!=', CourseClosureService::STATUS_CURSANDO)
             ->get();
 
         // El acta es oficial solo cuando el CURSO está cerrado. Si solo se
         // cerró algún estudiante de forma individual, sigue siendo provisional.
-        $curso = $this->cierre->cursoDe($materia->id, $seccion->id);
         $cerrado = $curso ? $curso->estaCerrado() : $registros->isNotEmpty();
 
         [$parciales, $filas] = $cerrado

@@ -574,6 +574,12 @@ class CourseClosureService
      */
     public function getCourseProfessor(Subject $subject, Section $section): ?User
     {
+        // El titular oficial está en el curso (AR-8); si no hay curso, en el horario
+        $curso = $this->cursoDe($subject->id, $section->id);
+        if ($curso?->teacher) {
+            return $curso->teacher;
+        }
+
         $schedule = ClassSchedule::where('subject_id', $subject->id)
             ->where('section_id', $section->id)
             ->first();
